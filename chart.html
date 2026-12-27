@@ -3,289 +3,1188 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Crypto & bStocks Chart</title>
-  <!-- Telegram Web App SDK -->
+  <title>График</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <!-- TradingView Lightweight Charts -->
-  <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
-  <!-- Tailwind CSS -->
+  <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0;
       padding: 0;
       height: 100%;
-      background-color: #0f172a;
+      background: #0b1220;
       color: #f8fafc;
       font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       overflow: hidden;
-      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
     }
-    .tf-btn {
-      transition: all 0.15s ease;
-    }
-    .tf-btn.active {
-      background-color: #3b82f6;
-      color: #ffffff;
-      border-color: #3b82f6;
-    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
 </head>
-<body class="flex flex-col h-screen w-full bg-[#0f172a] text-slate-100 select-none">
-
-  <!-- Шапка с ценой и изменением -->
-  <header class="px-4 pt-3 pb-2 border-b border-slate-800 shrink-0">
-    <div class="flex items-baseline justify-between gap-2">
-      <div>
-        <h1 id="pair-title" class="text-lg font-bold tracking-tight text-white">BTC / USDT</h1>
-        <p id="hover-time" class="text-xs text-slate-400 h-4"></p>
+<body class="flex flex-col h-full p-2.5 select-none">
+  <div class="flex flex-col h-full rounded-2xl bg-[#0f172a] border border-slate-800/80 overflow-hidden shadow-xl">
+    <!-- Шапка -->
+    <div class="px-3.5 pt-3 pb-2 border-b border-slate-800/70">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div id="pairTitle" class="text-base font-bold tracking-tight text-white">BTC / USDT</div>
+          <div id="ohlcLine" class="text-[11px] text-slate-400 mt-0.5 min-h-[16px]"></div>
+        </div>
+        <div class="text-right">
+          <div id="priceVal" class="text-lg font-bold text-white leading-tight">—</div>
+          <div id="changeVal" class="text-xs font-medium text-slate-400 mt-0.5">—</div>
+        </div>
       </div>
-      <div class="text-right">
-        <div id="pair-price" class="text-xl font-bold tabular-nums text-white">—</div>
-        <div id="pair-change" class="text-xs font-semibold tabular-nums text-slate-400">—</div>
+
+      <!-- Ряд 1: Таймфреймы -->
+      <div id="tfBar" class="flex items-center gap-1.5 mt-2.5 overflow-x-auto no-scrollbar pb-0.5">
+        <button data-tf="1m" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800/90 text-slate-300 border border-slate-700/70 shrink-0">1м</button>
+        <button data-tf="5m" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800/90 text-slate-300 border border-slate-700/70 shrink-0">5м</button>
+        <button data-tf="15m" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-blue-600 text-white border border-blue-500 shrink-0">15м</button>
+        <button data-tf="30m" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800/90 text-slate-300 border border-slate-700/70 shrink-0">30м</button>
+        <button data-tf="1h" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800/90 text-slate-300 border border-slate-700/70 shrink-0">1Ч</button>
+        <button data-tf="4h" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800/90 text-slate-300 border border-slate-700/70 shrink-0">4Ч</button>
+        <button data-tf="1d" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800/90 text-slate-300 border border-slate-700/70 shrink-0">1Д</button>
+        <button data-tf="1w" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800/90 text-slate-300 border border-slate-700/70 shrink-0">1Н</button>
+        <button data-tf="1M" class="tf-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800/90 text-slate-300 border border-slate-700/70 shrink-0">Всё</button>
+      </div>
+
+      <!-- Ряд 2: Отдельно Свечи / Линия -->
+      <div class="flex items-center gap-1.5 mt-2">
+        <button id="modeCandleBtn" class="px-3 py-1 rounded-lg text-xs font-medium bg-blue-600 text-white border border-blue-500">Свечи</button>
+        <button id="modeLineBtn" class="px-3 py-1 rounded-lg text-xs font-medium bg-slate-800/90 text-slate-300 border border-slate-700/70">Линия</button>
+      </div>
+
+      <!-- Ряд 3: Отдельно инструменты -->
+      <div class="flex items-center gap-1.5 mt-2 overflow-x-auto no-scrollbar pb-0.5">
+        <button id="ema20Btn" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/40 shrink-0">EMA20</button>
+        <button id="ema50Btn" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/40 shrink-0">EMA50</button>
+        <button id="hlineBtn" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 shrink-0">Уровень</button>
+        <button id="rulerBtn" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 shrink-0">Δ%</button>
+        <button id="fibBtn" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-purple-500/15 text-purple-300 border border-purple-500/40 shrink-0">Фибо</button>
+        <button id="clearToolsBtn" class="hidden px-2.5 py-1 rounded-lg text-[11px] font-medium bg-rose-500/15 text-rose-300 border border-rose-500/40 shrink-0">✕</button>
+      </div>
+
+      <div id="toolHint" class="text-[11px] text-amber-300/90 mt-1.5 min-h-[15px] truncate"></div>
+    </div>
+
+    <!-- Область графика -->
+    <div id="chartContainer" class="relative flex-1 w-full min-h-[260px]">
+      <div id="loading" class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0f172a]/92 z-30 text-slate-300 text-sm px-4 text-center">
+        <div id="loadingText">Загрузка графика...</div>
+        <button id="retryBtn" class="hidden px-4 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white border border-blue-500 active:scale-95">Повторить</button>
+      </div>
+
+      <!-- Кнопка прыжка к текущим свечам -->
+      <button id="jumpRightBtn" title="К текущим свечам" class="hidden absolute right-14 bottom-8 z-20 w-8 h-8 rounded-full bg-slate-800/90 hover:bg-slate-700 border border-slate-600/80 text-slate-200 flex items-center justify-center shadow-lg text-sm font-bold">
+        →
+      </button>
+
+      <!-- SVG-оверлей для линейки Δ% -->
+      <svg id="rulerOverlay" class="absolute inset-0 w-full h-full pointer-events-none z-10"></svg>
+
+      <!-- Оверлей для мультитач-замера двумя пальцами -->
+      <div id="pinchOverlay" class="absolute inset-0 overflow-hidden pointer-events-none z-20 hidden">
+        <div id="pinchLine1" class="absolute top-12 bottom-6 w-px bg-slate-400/70"></div>
+        <div id="pinchDot1" class="absolute w-3 h-3 -ml-1.5 -mt-1.5 rounded-full bg-emerald-400 border-2 border-[#0f172a]"></div>
+        <div id="pinchLine2" class="absolute top-12 bottom-6 w-px bg-slate-400/70"></div>
+        <div id="pinchDot2" class="absolute w-3 h-3 -ml-1.5 -mt-1.5 rounded-full bg-emerald-400 border-2 border-[#0f172a]"></div>
+        <div class="absolute top-2 left-2 right-2 flex items-center justify-center gap-1.5">
+          <div id="pinchCard1" class="px-2 py-1 rounded-lg bg-[#0b1220]/95 border border-slate-700 text-center">
+            <div class="p-price text-[11px] font-bold text-white leading-tight">—</div>
+            <div class="p-time text-[9px] text-slate-400 leading-tight mt-0.5">—</div>
+          </div>
+          <div id="pinchCardMid" class="px-2.5 py-1 rounded-lg bg-emerald-950/95 border border-emerald-700/70 text-center">
+            <div class="p-diff text-[11px] font-bold text-emerald-400 leading-tight">—</div>
+            <div class="p-pct text-[10px] font-semibold text-emerald-400 leading-tight mt-0.5">—</div>
+          </div>
+          <div id="pinchCard2" class="px-2 py-1 rounded-lg bg-[#0b1220]/95 border border-slate-700 text-center">
+            <div class="p-price text-[11px] font-bold text-white leading-tight">—</div>
+            <div class="p-time text-[9px] text-slate-400 leading-tight mt-0.5">—</div>
+          </div>
+        </div>
       </div>
     </div>
-
-    <!-- Кнопки переключения таймфреймов -->
-    <div class="flex items-center gap-1.5 mt-3 overflow-x-auto no-scrollbar">
-      <button data-tf="1m" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">1м</button>
-      <button data-tf="15m" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300 active">15м</button>
-      <button data-tf="1h" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">1Ч</button>
-      <button data-tf="4h" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">4Ч</button>
-      <button data-tf="1d" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">1Д</button>
-      <button data-tf="1w" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">1Н</button>
-      <button data-tf="1M" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">Всё</button>
-    </div>
-  </header>
-
-  <!-- Контейнер для интерактивного графика -->
-  <main class="relative flex-1 w-full min-h-0">
-    <div id="chart-container" class="w-full h-full"></div>
-    <div id="loader" class="absolute inset-0 flex items-center justify-center bg-[#0f172a]/80 text-sm text-slate-300">
-      Загрузка графика...
-    </div>
-  </main>
+  </div>
 
   <script>
-    // Инициализация Telegram Web App
-    const tg = window.Telegram?.WebApp;
-    if (tg) {
-      tg.ready();
-      tg.expand();
-      if (tg.setHeaderColor) tg.setHeaderColor('#0f172a');
-      if (tg.setBackgroundColor) tg.setBackgroundColor('#0f172a');
+    try {
+      if (window.Telegram && window.Telegram.WebApp) {
+        window.Telegram.WebApp.ready();
+        window.Telegram.WebApp.expand();
+      }
+    } catch (e) {}
+
+    const STORAGE_KEY = 'crypto_chart_prefs_v1';
+    function loadPrefs() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return {};
+        return JSON.parse(raw) || {};
+      } catch (e) {
+        return {};
+      }
+    }
+    function savePrefs() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          tf: currentTf,
+          mode: chartMode,
+          ema20: showEma20,
+          ema50: showEma50,
+        }));
+      } catch (e) {}
     }
 
-    // Читаем тикер и опциональные уровни из URL (?symbol=btcusdt&levels=95000,100000)
+    const prefs = loadPrefs();
+    const VALID_TFS = new Set(['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M']);
+
     const params = new URLSearchParams(window.location.search);
-    let symbol = (params.get('symbol') || 'btcusdt').toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (!symbol.endsWith('usdt')) symbol += 'usdt';
-    const label = symbol.slice(0, -4).toUpperCase();
-    const levels = (params.get('levels') || '')
+    const symbol = (params.get('symbol') || 'btcusdt').toLowerCase().replace(/[^a-z0-9]/g, '') || 'btcusdt';
+    const rawLevels = (params.get('levels') || '')
       .split(',')
-      .map(v => parseFloat(v))
-      .filter(v => Number.isFinite(v) && v > 0);
+      .map(s => parseFloat(s.trim()))
+      .filter(n => Number.isFinite(n) && n > 0);
+    const tzOffsetSec = -new Date().getTimezoneOffset() * 60;
 
-    document.getElementById('pair-title').textContent = `${label} / USDT`;
+    const displayBase = symbol.endsWith('usdt') ? symbol.slice(0, -4).toUpperCase() : symbol.toUpperCase();
+    document.getElementById('pairTitle').textContent = `${displayBase} / USDT`;
 
-    const container = document.getElementById('chart-container');
-    const loader = document.getElementById('loader');
-    const priceEl = document.getElementById('pair-price');
-    const changeEl = document.getElementById('pair-change');
-    const hoverTimeEl = document.getElementById('hover-time');
+    const container = document.getElementById('chartContainer');
+    const loadingEl = document.getElementById('loading');
+    const loadingTextEl = document.getElementById('loadingText');
+    const retryBtn = document.getElementById('retryBtn');
+    const jumpRightBtn = document.getElementById('jumpRightBtn');
+    const priceValEl = document.getElementById('priceVal');
+    const changeValEl = document.getElementById('changeVal');
+    const ohlcLineEl = document.getElementById('ohlcLine');
+    const toolHint = document.getElementById('toolHint');
+    const rulerOverlay = document.getElementById('rulerOverlay');
 
-    const LIMIT = 1000;
-    let currentInterval = '15m';
-    let allData = [];
+    const modeCandleBtn = document.getElementById('modeCandleBtn');
+    const modeLineBtn = document.getElementById('modeLineBtn');
+    const ema20Btn = document.getElementById('ema20Btn');
+    const ema50Btn = document.getElementById('ema50Btn');
+    const hlineBtn = document.getElementById('hlineBtn');
+    const rulerBtn = document.getElementById('rulerBtn');
+    const fibBtn = document.getElementById('fibBtn');
+    const clearToolsBtn = document.getElementById('clearToolsBtn');
+
+    const pinchOverlay = document.getElementById('pinchOverlay');
+    const pinchLine1 = document.getElementById('pinchLine1');
+    const pinchDot1 = document.getElementById('pinchDot1');
+    const pinchLine2 = document.getElementById('pinchLine2');
+    const pinchDot2 = document.getElementById('pinchDot2');
+    const pinchCard1 = document.getElementById('pinchCard1');
+    const pinchCard2 = document.getElementById('pinchCard2');
+    const pinchCardMid = document.getElementById('pinchCardMid');
+
+    let currentTf = VALID_TFS.has(prefs.tf) ? prefs.tf : '15m';
+    let chartMode = prefs.mode === 'line' ? 'line' : 'candle';
+    let allCandles = [];
+    let hoveredCandle = null;
     let isLoadingMore = false;
-    let hasMoreHistory = true;
-    let lastCandle = null;
+    let noMoreHistory = false;
+    let ws = null;
+    let wsReconnectTimer = null;
+    let loadToken = 0;
+
+    let showEma20 = Boolean(prefs.ema20);
+    let showEma50 = Boolean(prefs.ema50);
+    let activeTool = null; // null | 'hline' | 'ruler' | 'fib'
+    let fibStart = null;
+    let fibLines = []; // [{ c, l }]
+    let hLines = [];   // [{ c, l }]
+    let hLinePrices = [];
+    let rulerPoints = null; // { p1, p2 }
+    let rulerHover = null;
+    let draggingHandle = null;
+    let justDraggedRuler = false;
+    let isPriceAxisDragging = false;
+    let justDraggedPriceAxis = false;
+    let isPinching = false;
 
     function fmtPrice(p) {
-      if (p >= 100) return '$' + p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      if (p >= 1) return '$' + p.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
-      if (p >= 0.01) return '$' + p.toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
-      return '$' + p.toFixed(8).replace(/0+$/, '');
+      if (!Number.isFinite(p)) return '—';
+      if (p >= 100) return `$${p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      if (p >= 1) return `$${p.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`;
+      if (p >= 0.01) return `$${p.toFixed(4)}`;
+      return `$${p.toFixed(8).replace(/0+$/, '').replace(/\.$/, '')}`;
     }
 
-    // Создаём график TradingView Lightweight Charts
+    function fmtDiff(diff) {
+      const abs = Math.abs(diff);
+      if (abs < 1e-10) return '+0.00';
+      const sign = diff > 0 ? '+' : '';
+      if (abs >= 1) return `${sign}${diff.toFixed(2)}`;
+      if (abs >= 0.001) return `${sign}${diff.toFixed(5)}`;
+      const s = diff.toFixed(8).replace(/0+$/, '').replace(/\.$/, '');
+      return s === '-0' ? '+0.00' : `${sign}${s}`;
+    }
+
+    function fmtShortDate(tsSec, tf) {
+      const d = new Date(tsSec * 1000);
+      const dd = String(d.getUTCDate()).padStart(2, '0');
+      const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+      const hh = String(d.getUTCHours()).padStart(2, '0');
+      const mi = String(d.getUTCMinutes()).padStart(2, '0');
+      const months = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+      if (tf === '1m' || tf === '5m' || tf === '15m' || tf === '30m') return `${hh}:${mi}`;
+      if (tf === '1h' || tf === '4h') return `${dd}.${mm} ${hh}:00`;
+      if (tf === '1d' || tf === '1w') return `${dd} ${months[d.getUTCMonth()]}`;
+      return `${months[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+    }
+
+    function fmtFullDate(tsSec) {
+      const d = new Date(tsSec * 1000);
+      const dd = String(d.getUTCDate()).padStart(2, '0');
+      const months = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+      const hh = String(d.getUTCHours()).padStart(2, '0');
+      const mi = String(d.getUTCMinutes()).padStart(2, '0');
+      return `${dd} ${months[d.getUTCMonth()]} ${hh}:${mi}`;
+    }
+
+    function syncTfButtonsUI() {
+      document.querySelectorAll('.tf-btn').forEach(b => {
+        b.className = b.dataset.tf === currentTf
+          ? 'tf-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-blue-600 text-white border border-blue-500 shrink-0'
+          : 'tf-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800/90 text-slate-300 border border-slate-700/70 shrink-0';
+      });
+    }
+
+    function syncModeButtonsUI() {
+      const isCandle = chartMode === 'candle';
+      modeCandleBtn.className = isCandle
+        ? 'px-3 py-1 rounded-lg text-xs font-medium bg-blue-600 text-white border border-blue-500'
+        : 'px-3 py-1 rounded-lg text-xs font-medium bg-slate-800/90 text-slate-300 border border-slate-700/70';
+      modeLineBtn.className = !isCandle
+        ? 'px-3 py-1 rounded-lg text-xs font-medium bg-blue-600 text-white border border-blue-500'
+        : 'px-3 py-1 rounded-lg text-xs font-medium bg-slate-800/90 text-slate-300 border border-slate-700/70';
+    }
+
+    function syncEmaButtonsUI() {
+      ema20Btn.className = showEma20
+        ? 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-sky-500/35 text-sky-200 border border-sky-400 shrink-0'
+        : 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/40 shrink-0';
+      ema50Btn.className = showEma50
+        ? 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-amber-500/35 text-amber-200 border border-amber-400 shrink-0'
+        : 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/40 shrink-0';
+    }
+
+    function updateClearBtnVisibility() {
+      const hasSomething = Boolean(
+        activeTool ||
+        hLines.length > 0 ||
+        fibLines.length > 0 ||
+        fibStart !== null ||
+        (rulerPoints && (rulerPoints.p1 || rulerPoints.p2))
+      );
+      clearToolsBtn.classList.toggle('hidden', !hasSomething);
+    }
+
+    function resetToolButtons() {
+      hlineBtn.className = activeTool === 'hline'
+        ? 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-cyan-500/35 text-cyan-200 border border-cyan-400 shrink-0'
+        : 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 shrink-0';
+      rulerBtn.className = activeTool === 'ruler'
+        ? 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-emerald-500/35 text-emerald-200 border border-emerald-400 shrink-0'
+        : 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 shrink-0';
+      fibBtn.className = activeTool === 'fib'
+        ? 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-purple-500/35 text-purple-200 border border-purple-400 shrink-0'
+        : 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-purple-500/15 text-purple-300 border border-purple-500/40 shrink-0';
+      updateClearBtnVisibility();
+    }
+
+    syncTfButtonsUI();
+    syncModeButtonsUI();
+    syncEmaButtonsUI();
+
     const chart = LightweightCharts.createChart(container, {
       layout: {
-        background: { type: 'solid', color: '#0f172a' },
+        background: { color: '#0f172a' },
         textColor: '#94a3b8',
+        fontSize: 11,
+        attributionLogo: false,
       },
       grid: {
-        vertLines: { color: '#1e293b' },
-        horzLines: { color: '#1e293b' },
+        vertLines: { color: 'rgba(148, 163, 184, 0.08)' },
+        horzLines: { color: 'rgba(148, 163, 184, 0.08)' },
       },
       crosshair: {
         mode: LightweightCharts.CrosshairMode.Normal,
-        vertLine: { color: '#475569', width: 1, style: 3 },
-        horzLine: { color: '#475569', width: 1, style: 3 },
+        vertLine: { color: 'rgba(148, 163, 184, 0.4)', width: 1, style: 2 },
+        horzLine: { color: 'rgba(148, 163, 184, 0.4)', width: 1, style: 2 },
       },
       rightPriceScale: {
-        borderColor: '#334155',
+        borderColor: 'rgba(148, 163, 184, 0.15)',
+        scaleMargins: { top: 0.22, bottom: 0.22 },
       },
       timeScale: {
-        borderColor: '#334155',
+        borderColor: 'rgba(148, 163, 184, 0.15)',
         timeVisible: true,
         secondsVisible: false,
+        rightOffset: 6,
+        tickMarkFormatter: (time) => fmtShortDate(time, currentTf),
+      },
+      localization: {
+        timeFormatter: (time) => fmtFullDate(time),
+        priceFormatter: (p) => fmtPrice(p).replace('$', ''),
       },
       handleScroll: { vertTouchDrag: false },
+      handleScale: {
+        axisPressedMouseMove: { time: true, price: true },
+        pinch: true,
+        mouseWheel: true,
+      },
     });
 
-    const series = chart.addAreaSeries({
+    const candleSeries = chart.addCandlestickSeries({
+      upColor: '#10b981',
+      downColor: '#f43f5e',
+      borderVisible: false,
+      wickUpColor: '#10b981',
+      wickDownColor: '#f43f5e',
+      visible: chartMode === 'candle',
+    });
+
+    const lineSeries = chart.addAreaSeries({
       lineWidth: 2,
-      topColor: 'rgba(34, 197, 94, 0.25)',
-      bottomColor: 'rgba(34, 197, 94, 0.01)',
-      lineColor: '#22c55e',
+      lineColor: '#10b981',
+      topColor: 'rgba(16, 185, 129, 0.25)',
+      bottomColor: 'rgba(16, 185, 129, 0.01)',
+      visible: chartMode === 'line',
     });
 
-    // Рисуем активные уровни пользователя пунктирными линиями
-    levels.forEach(lvl => {
-      series.createPriceLine({
-        price: lvl,
-        color: '#f59e0b',
-        lineWidth: 1,
-        lineStyle: LightweightCharts.LineStyle.Dashed,
-        axisLabelVisible: true,
-        title: 'Alert',
-      });
+    const ema20Series = chart.addLineSeries({
+      color: '#38bdf8',
+      lineWidth: 1.5,
+      priceLineVisible: false,
+      lastValueVisible: false,
+      visible: showEma20,
     });
 
-    function updateHeader() {
-      if (!allData.length) return;
-      const firstPrice = allData[0].value;
-      lastCandle = allData[allData.length - 1];
-      const pct = ((lastCandle.value - firstPrice) / firstPrice) * 100;
-      const isUp = pct >= 0;
-      series.applyOptions({
-        lineColor: isUp ? '#22c55e' : '#ef4444',
-        topColor: isUp ? 'rgba(34, 197, 94, 0.25)' : 'rgba(239, 68, 68, 0.25)',
-        bottomColor: isUp ? 'rgba(34, 197, 94, 0.01)' : 'rgba(239, 68, 68, 0.01)',
-      });
-      priceEl.textContent = fmtPrice(lastCandle.value);
-      changeEl.textContent = `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
-      changeEl.className = `text-xs font-semibold tabular-nums ${isUp ? 'text-emerald-400' : 'text-rose-400'}`;
+    const ema50Series = chart.addLineSeries({
+      color: '#f59e0b',
+      lineWidth: 1.5,
+      priceLineVisible: false,
+      lastValueVisible: false,
+      visible: showEma50,
+    });
+
+    function getActiveSeries() {
+      return chartMode === 'candle' ? candleSeries : lineSeries;
     }
 
-    // Обновление заголовка при проведении пальцем по графику
-    chart.subscribeCrosshairMove(param => {
-      if (!param.time || !param.seriesData.get(series)) {
-        if (lastCandle) {
-          priceEl.textContent = fmtPrice(lastCandle.value);
-          hoverTimeEl.textContent = '';
+    function getPriceAxisWidth() {
+      try {
+        const ps = chart.priceScale('right');
+        if (ps && typeof ps.width === 'function') {
+          const w = ps.width();
+          if (Number.isFinite(w) && w > 0) return Math.max(52, w);
+        }
+      } catch (e) {}
+      return 68;
+    }
+
+    function syncChartInteraction() {
+      const locked = Boolean(draggingHandle || isPriceAxisDragging || isPinching);
+      if (locked) {
+        chart.applyOptions({ handleScroll: false, handleScale: false });
+      } else {
+        chart.applyOptions({
+          handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+          handleScale: { axisPressedMouseMove: { time: true, price: true }, pinch: true, mouseWheel: true },
+        });
+      }
+    }
+
+    function addPriceLineBoth(options, targetArr) {
+      const c = candleSeries.createPriceLine(options);
+      const l = lineSeries.createPriceLine(options);
+      if (targetArr) targetArr.push({ c, l });
+    }
+
+    function applyAlertLevels() {
+      rawLevels.forEach(lvl => {
+        addPriceLineBoth({
+          price: lvl,
+          color: '#f59e0b',
+          lineWidth: 1,
+          lineStyle: LightweightCharts.LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: 'Алерт',
+        }, null);
+      });
+    }
+    applyAlertLevels();
+
+    function calcEMA(candles, period) {
+      const res = [];
+      if (!candles.length) return res;
+      const k = 2 / (period + 1);
+      let ema = candles[0].close;
+      for (let i = 0; i < candles.length; i++) {
+        ema = candles[i].close * k + ema * (1 - k);
+        if (i >= period - 1) res.push({ time: candles[i].time, value: ema });
+      }
+      return res;
+    }
+
+    let ema20Last = null;
+    let ema50Last = null;
+
+    function buildEmaState(data) {
+      if (!data.length) return null;
+      return {
+        time: data[data.length - 1].time,
+        value: data[data.length - 1].value,
+        prev: data.length >= 2 ? data[data.length - 2].value : null,
+      };
+    }
+
+    function syncEmaData() {
+      if (showEma20) {
+        const d20 = calcEMA(allCandles, 20);
+        ema20Series.setData(d20);
+        ema20Last = buildEmaState(d20);
+      }
+      if (showEma50) {
+        const d50 = calcEMA(allCandles, 50);
+        ema50Series.setData(d50);
+        ema50Last = buildEmaState(d50);
+      }
+    }
+
+    function updateSingleEmaTick(candle, period, series, state) {
+      if (!state || (state.time === candle.time && state.prev === null)) {
+        const data = calcEMA(allCandles, period);
+        series.setData(data);
+        return buildEmaState(data);
+      }
+      const k = 2 / (period + 1);
+      const prev = state.time === candle.time ? state.prev : state.value;
+      const value = candle.close * k + prev * (1 - k);
+      series.update({ time: candle.time, value });
+      return { time: candle.time, value, prev };
+    }
+
+    function updateEmaTick(candle) {
+      if (showEma20 && allCandles.length >= 20) {
+        ema20Last = updateSingleEmaTick(candle, 20, ema20Series, ema20Last);
+      }
+      if (showEma50 && allCandles.length >= 50) {
+        ema50Last = updateSingleEmaTick(candle, 50, ema50Series, ema50Last);
+      }
+    }
+
+    function syncSeriesData() {
+      candleSeries.setData(allCandles);
+      lineSeries.setData(allCandles.map(c => ({ time: c.time, value: c.close })));
+      syncEmaData();
+      updateHeader(hoveredCandle);
+    }
+
+    function updateHeader(candle) {
+      if (!allCandles.length) return;
+      const c = candle || allCandles[allCandles.length - 1];
+      const first = allCandles[0];
+      priceValEl.textContent = fmtPrice(c.close);
+
+      const diffTotal = c.close - first.open;
+      const pctTotal = first.open > 0 ? (diffTotal / first.open) * 100 : 0;
+      const signT = diffTotal >= 0 ? '+' : '';
+      changeValEl.textContent = `${signT}${pctTotal.toFixed(2)}%`;
+      changeValEl.className = `text-xs font-medium mt-0.5 ${diffTotal >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+      if (chartMode === 'line') {
+        ohlcLineEl.innerHTML = '';
+        ohlcLineEl.classList.add('hidden');
+        return;
+      }
+
+      ohlcLineEl.classList.remove('hidden');
+      const d = c.close - c.open;
+      const pct = c.open > 0 ? (d / c.open) * 100 : 0;
+      const s = d >= 0 ? '+' : '';
+      const col = d >= 0 ? 'text-emerald-400' : 'text-rose-400';
+      ohlcLineEl.innerHTML =
+        `O ${fmtPrice(c.open)} H ${fmtPrice(c.high)} L ${fmtPrice(c.low)} C ${fmtPrice(c.close)} ` +
+        `<span class="${col}">${fmtDiff(d)} (${s}${pct.toFixed(2)}%)</span>`;
+    }
+
+    function clearFib() {
+      fibLines.forEach(item => {
+        try { candleSeries.removePriceLine(item.c); } catch (e) {}
+        try { lineSeries.removePriceLine(item.l); } catch (e) {}
+      });
+      fibLines = [];
+      fibStart = null;
+    }
+
+    function clearHLines() {
+      hLines.forEach(item => {
+        try { candleSeries.removePriceLine(item.c); } catch (e) {}
+        try { lineSeries.removePriceLine(item.l); } catch (e) {}
+      });
+      hLines = [];
+      hLinePrices = [];
+    }
+
+    function clearRulerOverlay() {
+      rulerOverlay.innerHTML = '';
+    }
+
+    function renderRulerOverlay() {
+      if (!rulerPoints || !rulerPoints.p1) {
+        clearRulerOverlay();
+        return;
+      }
+      const p1 = rulerPoints.p1;
+      const p2 = rulerPoints.p2 || rulerHover;
+      const series = getActiveSeries();
+      const ts = chart.timeScale();
+
+      const x1 = ts.timeToCoordinate(p1.time);
+      const y1 = series.priceToCoordinate(p1.price);
+      if (x1 === null || y1 === null) {
+        clearRulerOverlay();
+        return;
+      }
+
+      const plotW = Math.max(0, container.clientWidth - getPriceAxisWidth());
+      const h = container.clientHeight;
+      let inner = `<circle cx="${x1}" cy="${y1}" r="5" fill="#10b981" stroke="#0f172a" stroke-width="2" />`;
+
+      if (p2) {
+        const x2 = ts.timeToCoordinate(p2.time);
+        const y2 = series.priceToCoordinate(p2.price);
+        if (x2 !== null && y2 !== null) {
+          const rx = Math.min(x1, x2);
+          const ry = Math.min(y1, y2);
+          const rw = Math.max(2, Math.abs(x2 - x1));
+          const rh = Math.max(2, Math.abs(y2 - y1));
+
+          const diff = p2.price - p1.price;
+          const pct = p1.price > 0 ? (diff / p1.price) * 100 : 0;
+          const isUp = diff >= 0;
+          const fill = isUp ? 'rgba(16, 185, 129, 0.16)' : 'rgba(244, 63, 94, 0.16)';
+          const stroke = isUp ? '#10b981' : '#f43f5e';
+          const sign = isUp ? '+' : '';
+          const text = `${sign}${pct.toFixed(2)}% (${fmtDiff(diff)}$)`;
+
+          const labelW = Math.max(120, text.length * 7.2 + 16);
+          const labelX = Math.max(6, Math.min(Math.max(6, plotW - labelW - 6), rx + rw / 2 - labelW / 2));
+          const labelY = ry > 32 ? ry - 26 : ry + rh + 6;
+
+          inner +=
+            `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="${fill}" stroke="${stroke}" stroke-width="1" stroke-dasharray="4 3" />` +
+            `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="1.5" />` +
+            `<circle cx="${x2}" cy="${y2}" r="5" fill="${stroke}" stroke="#0f172a" stroke-width="2" />` +
+            `<rect x="${labelX}" y="${labelY}" width="${labelW}" height="20" rx="5" fill="#0b1220" stroke="${stroke}" stroke-width="1" />` +
+            `<text x="${labelX + labelW / 2}" y="${labelY + 13.5}" text-anchor="middle" fill="${stroke}" font-size="11" font-weight="600" font-family="Inter, sans-serif">${text}</text>`;
+        }
+      }
+      rulerOverlay.innerHTML =
+        `<defs><clipPath id="rulerClip"><rect x="0" y="0" width="${plotW}" height="${h}" /></clipPath></defs>` +
+        `<g clip-path="url(#rulerClip)">${inner}</g>`;
+    }
+
+    function getPointerCoords(e) {
+      const rect = container.getBoundingClientRect();
+      const pt = e.touches && e.touches.length ? e.touches[0] : e;
+      return { x: pt.clientX - rect.left, y: pt.clientY - rect.top };
+    }
+
+    function startRulerDrag(e) {
+      if (isPriceAxisDragging || isPinching) return;
+      if (!rulerPoints || !rulerPoints.p1 || !rulerPoints.p2) return;
+      if (e.touches && e.touches.length > 1) return;
+      const { x, y } = getPointerCoords(e);
+      const ts = chart.timeScale();
+      const series = getActiveSeries();
+      const x1 = ts.timeToCoordinate(rulerPoints.p1.time);
+      const y1 = series.priceToCoordinate(rulerPoints.p1.price);
+      const x2 = ts.timeToCoordinate(rulerPoints.p2.time);
+      const y2 = series.priceToCoordinate(rulerPoints.p2.price);
+      const d1 = x1 !== null && y1 !== null ? Math.hypot(x - x1, y - y1) : Infinity;
+      const d2 = x2 !== null && y2 !== null ? Math.hypot(x - x2, y - y2) : Infinity;
+      const HIT = 36;
+      if (d1 <= HIT || d2 <= HIT) {
+        draggingHandle = d1 <= d2 ? 'p1' : 'p2';
+        syncChartInteraction();
+        if (e.cancelable) e.preventDefault();
+      }
+    }
+
+    function moveRulerDrag(e) {
+      if (!draggingHandle || !rulerPoints) return;
+      if (e.touches && e.touches.length > 1) {
+        endRulerDrag();
+        return;
+      }
+      if (e.cancelable) e.preventDefault();
+      const { x, y } = getPointerCoords(e);
+      const time = chart.timeScale().coordinateToTime(x);
+      const price = getActiveSeries().coordinateToPrice(y);
+      if (time === null || price === null || !Number.isFinite(price)) return;
+      justDraggedRuler = true;
+      rulerPoints[draggingHandle] = { time, price };
+      const diff = rulerPoints.p2.price - rulerPoints.p1.price;
+      const pct = rulerPoints.p1.price > 0 ? (diff / rulerPoints.p1.price) * 100 : 0;
+      const sign = diff >= 0 ? '+' : '';
+      toolHint.textContent = `Δ%: ${fmtPrice(rulerPoints.p1.price)} → ${fmtPrice(rulerPoints.p2.price)} | ${sign}${pct.toFixed(2)}% (${fmtDiff(diff)}$)`;
+      renderRulerOverlay();
+    }
+
+    function endRulerDrag() {
+      if (!draggingHandle) return;
+      draggingHandle = null;
+      syncChartInteraction();
+      if (justDraggedRuler) {
+        setTimeout(() => { justDraggedRuler = false; }, 120);
+      }
+    }
+
+    container.addEventListener('mousedown', startRulerDrag);
+    container.addEventListener('touchstart', startRulerDrag, { passive: false });
+    window.addEventListener('mousemove', moveRulerDrag);
+    window.addEventListener('touchmove', moveRulerDrag, { passive: false });
+    window.addEventListener('mouseup', endRulerDrag);
+    window.addEventListener('touchend', endRulerDrag);
+    window.addEventListener('touchcancel', endRulerDrag);
+
+    // Плавное сжатие/растягивание шкалы цен справа пальцем (для Telegram WebView)
+    let priceAxisStartY = 0;
+    let priceAxisStartMargin = 0.22;
+    let currentPriceMargin = 0.22;
+    let lastAxisTapTime = 0;
+
+    function isOnPriceAxis(clientX) {
+      const rect = container.getBoundingClientRect();
+      return clientX >= rect.right - getPriceAxisWidth();
+    }
+
+    container.addEventListener('touchstart', (e) => {
+      if (e.touches.length >= 2) {
+        if (isPriceAxisDragging) endPriceAxisDrag();
+        return;
+      }
+      if (draggingHandle || e.touches.length !== 1) return;
+      const touch = e.touches[0];
+      if (!isOnPriceAxis(touch.clientX)) return;
+      const now = Date.now();
+      if (now - lastAxisTapTime < 300) {
+        currentPriceMargin = 0.22;
+        chart.priceScale('right').applyOptions({
+          autoScale: true,
+          scaleMargins: { top: currentPriceMargin, bottom: currentPriceMargin },
+        });
+        lastAxisTapTime = 0;
+        justDraggedPriceAxis = true;
+        setTimeout(() => { justDraggedPriceAxis = false; }, 120);
+        renderRulerOverlay();
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+      lastAxisTapTime = now;
+      isPriceAxisDragging = true;
+      priceAxisStartY = touch.clientY;
+      priceAxisStartMargin = currentPriceMargin;
+      syncChartInteraction();
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
+
+    container.addEventListener('touchmove', (e) => {
+      if (!isPriceAxisDragging || e.touches.length !== 1) return;
+      if (e.cancelable) e.preventDefault();
+      const dy = e.touches[0].clientY - priceAxisStartY;
+      if (Math.abs(dy) > 2) justDraggedPriceAxis = true;
+      currentPriceMargin = Math.max(0.03, Math.min(0.45, priceAxisStartMargin + dy * 0.002));
+      chart.priceScale('right').applyOptions({
+        autoScale: true,
+        scaleMargins: { top: currentPriceMargin, bottom: currentPriceMargin },
+      });
+      renderRulerOverlay();
+    }, { passive: false });
+
+    function endPriceAxisDrag() {
+      if (!isPriceAxisDragging) return;
+      isPriceAxisDragging = false;
+      syncChartInteraction();
+      if (justDraggedPriceAxis) {
+        setTimeout(() => { justDraggedPriceAxis = false; }, 120);
+      }
+    }
+
+    window.addEventListener('touchend', endPriceAxisDrag);
+    window.addEventListener('touchcancel', endPriceAxisDrag);
+
+    function updatePinchMeasure(e) {
+      if (chartMode !== 'line') return;
+      if (!e.touches || e.touches.length < 2 || !allCandles.length) return;
+      if (e.cancelable) e.preventDefault();
+      if (!isPinching) {
+        isPinching = true;
+        syncChartInteraction();
+        pinchOverlay.classList.remove('hidden');
+      }
+      const rect = container.getBoundingClientRect();
+      let xA = e.touches[0].clientX - rect.left;
+      let xB = e.touches[1].clientX - rect.left;
+      if (xA > xB) [xA, xB] = [xB, xA];
+
+      const ts = chart.timeScale();
+      const series = getActiveSeries();
+      const clampIdx = (x) => {
+        const logical = ts.coordinateToLogical(x);
+        if (logical === null || !Number.isFinite(logical)) return null;
+        return Math.max(0, Math.min(allCandles.length - 1, Math.round(logical)));
+      };
+
+      const i1 = clampIdx(xA);
+      const i2 = clampIdx(xB);
+      if (i1 === null || i2 === null) return;
+
+      const c1 = allCandles[i1];
+      const c2 = allCandles[i2];
+      const cx1 = ts.timeToCoordinate(c1.time);
+      const cy1 = series.priceToCoordinate(c1.close);
+      const cx2 = ts.timeToCoordinate(c2.time);
+      const cy2 = series.priceToCoordinate(c2.close);
+      if (cx1 === null || cy1 === null || cx2 === null || cy2 === null) return;
+
+      pinchLine1.style.left = `${cx1}px`;
+      pinchDot1.style.left = `${cx1}px`;
+      pinchDot1.style.top = `${cy1}px`;
+      pinchLine2.style.left = `${cx2}px`;
+      pinchDot2.style.left = `${cx2}px`;
+      pinchDot2.style.top = `${cy2}px`;
+
+      const diff = c2.close - c1.close;
+      const pct = c1.close > 0 ? (diff / c1.close) * 100 : 0;
+      const isUp = diff >= 0;
+      const sign = isUp ? '+' : '';
+
+      pinchCard1.querySelector('.p-price').textContent = fmtPrice(c1.close);
+      pinchCard1.querySelector('.p-time').textContent = fmtFullDate(c1.time);
+      pinchCard2.querySelector('.p-price').textContent = fmtPrice(c2.close);
+      pinchCard2.querySelector('.p-time').textContent = fmtFullDate(c2.time);
+
+      pinchCardMid.querySelector('.p-diff').textContent = fmtDiff(diff);
+      pinchCardMid.querySelector('.p-pct').textContent = `${sign}${pct.toFixed(2)}%`;
+      pinchCardMid.className = isUp
+        ? 'px-2.5 py-1 rounded-lg bg-emerald-950/95 border border-emerald-700/70 text-center'
+        : 'px-2.5 py-1 rounded-lg bg-rose-950/95 border border-rose-700/70 text-center';
+      pinchCardMid.querySelector('.p-diff').className = `p-diff text-[11px] font-bold leading-tight ${isUp ? 'text-emerald-400' : 'text-rose-400'}`;
+      pinchCardMid.querySelector('.p-pct').className = `p-pct text-[10px] font-semibold leading-tight mt-0.5 ${isUp ? 'text-emerald-400' : 'text-rose-400'}`;
+    }
+
+    function endPinchMeasure(e) {
+      if (isPinching && (!e || !e.touches || e.touches.length < 2)) {
+        isPinching = false;
+        pinchOverlay.classList.add('hidden');
+        syncChartInteraction();
+      }
+    }
+
+    container.addEventListener('touchstart', (e) => { if (e.touches.length >= 2) updatePinchMeasure(e); }, { passive: false });
+    container.addEventListener('touchmove', (e) => { if (e.touches.length >= 2) updatePinchMeasure(e); }, { passive: false });
+    container.addEventListener('touchend', endPinchMeasure);
+    container.addEventListener('touchcancel', endPinchMeasure);
+
+    chart.subscribeCrosshairMove((param) => {
+      if (param && param.time && param.point) {
+        let c = param.seriesData.get(candleSeries);
+        if (!c && chartMode === 'line') {
+          const lp = param.seriesData.get(lineSeries);
+          if (lp && Number.isFinite(lp.value)) {
+            c = { time: lp.time, open: lp.value, high: lp.value, low: lp.value, close: lp.value };
+          }
+        }
+        hoveredCandle = c || null;
+        updateHeader(hoveredCandle);
+        if (activeTool === 'ruler' && rulerPoints && rulerPoints.p1 && !rulerPoints.p2) {
+          const price = getActiveSeries().coordinateToPrice(param.point.y);
+          if (price !== null && Number.isFinite(price)) {
+            rulerHover = { time: param.time, price };
+            renderRulerOverlay();
+          }
+        }
+      } else {
+        hoveredCandle = null;
+        updateHeader(null);
+      }
+    });
+
+    chart.subscribeClick((param) => {
+      if (isPriceAxisDragging || justDraggedPriceAxis || justDraggedRuler || isPinching) return;
+      if (!param || !param.point) return;
+      if (activeTool === 'ruler' && !param.time) return;
+      const price = getActiveSeries().coordinateToPrice(param.point.y);
+      if (price === null || !Number.isFinite(price)) return;
+
+      if (activeTool === 'hline') {
+        addPriceLineBoth({
+          price,
+          color: '#38bdf8',
+          lineWidth: 1,
+          lineStyle: LightweightCharts.LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: 'Уровень',
+        }, hLines);
+        hLinePrices.push(price);
+        updateClearBtnVisibility();
+        if (hLinePrices.length >= 2) {
+          const pA = hLinePrices[hLinePrices.length - 2];
+          const pB = hLinePrices[hLinePrices.length - 1];
+          const diff = pB - pA;
+          const pct = pA > 0 ? (diff / pA) * 100 : 0;
+          const s = diff >= 0 ? '+' : '';
+          toolHint.textContent = `Разница: ${fmtPrice(pA)} → ${fmtPrice(pB)} | ${s}${pct.toFixed(2)}% (${fmtDiff(diff)}$)`;
+        } else {
+          toolHint.textContent = `Уровень: ${fmtPrice(price)} — поставь ещё один для сравнения`;
         }
         return;
       }
-      const val = param.seriesData.get(series).value;
-      priceEl.textContent = fmtPrice(val);
-      const dt = new Date(param.time * 1000);
-      hoverTimeEl.textContent = dt.toLocaleString('ru-RU', {
-        day: '2-digit', month: '2-digit', year: 'numeric',
-        hour: '2-digit', minute: '2-digit',
-      });
+
+      if (activeTool === 'ruler') {
+        if (!rulerPoints || (rulerPoints.p1 && rulerPoints.p2)) {
+          rulerPoints = { p1: { time: param.time, price }, p2: null };
+          rulerHover = null;
+          toolHint.textContent = 'Нажми на вторую точку для замера Δ%';
+          updateClearBtnVisibility();
+          renderRulerOverlay();
+        } else {
+          rulerPoints.p2 = { time: param.time, price };
+          rulerHover = null;
+          const diff = rulerPoints.p2.price - rulerPoints.p1.price;
+          const pct = rulerPoints.p1.price > 0 ? (diff / rulerPoints.p1.price) * 100 : 0;
+          const s = diff >= 0 ? '+' : '';
+          toolHint.textContent = `Δ%: ${fmtPrice(rulerPoints.p1.price)} → ${fmtPrice(rulerPoints.p2.price)} | ${s}${pct.toFixed(2)}% (${fmtDiff(diff)}$)`;
+          activeTool = null;
+          resetToolButtons();
+          renderRulerOverlay();
+        }
+        return;
+      }
+
+      if (activeTool === 'fib') {
+        if (fibStart === null) {
+          fibStart = price;
+          updateClearBtnVisibility();
+          toolHint.textContent = `Фибо: точка 1 (${fmtPrice(price)}). Нажми на вторую точку.`;
+        } else {
+          const startPrice = fibStart;
+          clearFib();
+          const low = Math.min(startPrice, price);
+          const high = Math.max(startPrice, price);
+          const levels = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+          const colors = ['#94a3b8', '#f59e0b', '#eab308', '#10b981', '#38bdf8', '#a855f7', '#94a3b8'];
+          levels.forEach((lvl, idx) => {
+            const p = high - (high - low) * lvl;
+            addPriceLineBoth({
+              price: p,
+              color: colors[idx],
+              lineWidth: 1,
+              lineStyle: LightweightCharts.LineStyle.Dotted,
+              axisLabelVisible: true,
+              title: `${(lvl * 100).toFixed(1)}%`,
+            }, fibLines);
+          });
+          toolHint.textContent = `Фибо построено: ${fmtPrice(low)} – ${fmtPrice(high)}`;
+          activeTool = null;
+          resetToolButtons();
+        }
+      }
     });
 
-    async function fetchKlines(interval, endTimeMs = null) {
+    chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
+      renderRulerOverlay();
+      if (!range || !allCandles.length) return;
+      const distFromRight = (allCandles.length - 1) - range.to;
+      jumpRightBtn.classList.toggle('hidden', distFromRight < 15);
+      if (isLoadingMore || noMoreHistory) return;
+      if (range.from < 20) loadMoreHistory();
+    });
+
+    jumpRightBtn.addEventListener('click', () => {
+      if (!allCandles.length) return;
+      chart.timeScale().setVisibleLogicalRange({
+        from: Math.max(0, allCandles.length - 70),
+        to: allCandles.length + 6,
+      });
+      jumpRightBtn.classList.add('hidden');
+    });
+
+    async function fetchKlines(tf, endTimeMs = null) {
+      const limit = 500;
       const endParam = endTimeMs ? `&endTime=${endTimeMs}` : '';
       const urls = [
-        `https://data-api.binance.vision/api/v3/klines?symbol=${symbol.toUpperCase()}&interval=${interval}&limit=${LIMIT}${endParam}`,
-        `https://api.binance.com/api/v3/klines?symbol=${symbol.toUpperCase()}&interval=${interval}&limit=${LIMIT}${endParam}`,
+        `https://data-api.binance.vision/api/v3/klines?symbol=${symbol.toUpperCase()}&interval=${tf}&limit=${limit}${endParam}`,
+        `https://api.binance.com/api/v3/klines?symbol=${symbol.toUpperCase()}&interval=${tf}&limit=${limit}${endParam}`,
       ];
       for (const url of urls) {
+        let controller = null;
+        let timer = null;
         try {
-          const res = await fetch(url);
-          if (!res.ok) continue;
-          const raw = await res.json();
-          if (Array.isArray(raw)) return raw;
+          controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+          if (controller) timer = setTimeout(() => controller.abort(), 8000);
+          const r = await fetch(url, controller ? { signal: controller.signal } : undefined);
+          if (timer) clearTimeout(timer);
+          if (!r.ok) continue;
+          const data = await r.json();
+          if (Array.isArray(data)) {
+            return data.map(k => ({
+              time: Math.floor(k[0] / 1000) + tzOffsetSec,
+              open: parseFloat(k[1]),
+              high: parseFloat(k[2]),
+              low: parseFloat(k[3]),
+              close: parseFloat(k[4]),
+            }));
+          }
         } catch (e) {
-          console.error(e);
+          if (timer) clearTimeout(timer);
         }
       }
       return null;
     }
 
-    async function loadInitialData(interval) {
-      currentInterval = interval;
-      allData = [];
-      hasMoreHistory = true;
-      isLoadingMore = true;
-      loader.style.display = 'flex';
-      loader.textContent = 'Загрузка графика...';
+    function closeWs() {
+      if (wsReconnectTimer) {
+        clearTimeout(wsReconnectTimer);
+        wsReconnectTimer = null;
+      }
+      if (ws) {
+        ws.onmessage = null;
+        ws.onclose = null;
+        ws.onerror = null;
+        try { ws.close(); } catch (e) {}
+        ws = null;
+      }
+    }
 
-      const raw = await fetchKlines(interval);
-      if (!raw || raw.length === 0) {
-        loader.textContent = `Не удалось загрузить данные для ${label}`;
-        isLoadingMore = false;
+    function connectWs(tf, myToken) {
+      closeWs();
+      try {
+        const socket = new WebSocket(`wss://data-stream.binance.vision/ws/${symbol}@kline_${tf}`);
+        ws = socket;
+        socket.onmessage = (ev) => {
+          if (myToken !== loadToken || !allCandles.length) return;
+          let msg;
+          try { msg = JSON.parse(ev.data); } catch (e) { return; }
+          if (!msg || !msg.k) return;
+          const k = msg.k;
+          const c = {
+            time: Math.floor(k.t / 1000) + tzOffsetSec,
+            open: parseFloat(k.o),
+            high: parseFloat(k.h),
+            low: parseFloat(k.l),
+            close: parseFloat(k.c),
+          };
+          const last = allCandles[allCandles.length - 1];
+          if (c.time < last.time) return;
+          if (c.time === last.time) {
+            allCandles[allCandles.length - 1] = c;
+          } else {
+            allCandles.push(c);
+          }
+          candleSeries.update(c);
+          lineSeries.update({ time: c.time, value: c.close });
+          updateEmaTick(c);
+          updateHeader(hoveredCandle);
+          if (rulerPoints) renderRulerOverlay();
+        };
+        socket.onclose = () => {
+          if (myToken !== loadToken || currentTf !== tf) return;
+          wsReconnectTimer = setTimeout(() => {
+            if (myToken === loadToken && currentTf === tf) connectWs(tf, myToken);
+          }, 3000);
+        };
+        socket.onerror = () => {
+          try { socket.close(); } catch (e) {}
+        };
+      } catch (e) {}
+    }
+
+    async function loadChart(tf) {
+      const myToken = ++loadToken;
+      currentTf = tf;
+      hoveredCandle = null;
+      isLoadingMore = false;
+      noMoreHistory = false;
+      savePrefs();
+      closeWs();
+      loadingTextEl.textContent = 'Загрузка графика...';
+      retryBtn.classList.add('hidden');
+      loadingEl.classList.remove('hidden');
+
+      const data = await fetchKlines(tf);
+      if (myToken !== loadToken) return;
+      if (!data || !data.length) {
+        loadingTextEl.textContent = 'Не удалось загрузить данные с Binance. Проверьте интернет и попробуйте снова.';
+        retryBtn.classList.remove('hidden');
         return;
       }
 
-      if (raw.length < LIMIT) hasMoreHistory = false;
-      allData = raw.map(k => ({
-        time: Math.floor(k[0] / 1000),
-        value: parseFloat(k[4]),
-      }));
-      series.setData(allData);
-      chart.timeScale().fitContent();
-      updateHeader();
-      loader.style.display = 'none';
-      isLoadingMore = false;
+      allCandles = data;
+      syncSeriesData();
+      if (allCandles.length > 75) {
+        chart.timeScale().setVisibleLogicalRange({
+          from: allCandles.length - 70,
+          to: allCandles.length + 6,
+        });
+      } else {
+        chart.timeScale().fitContent();
+      }
+      loadingEl.classList.add('hidden');
+      jumpRightBtn.classList.add('hidden');
+      connectWs(tf, myToken);
+      renderRulerOverlay();
     }
 
     async function loadMoreHistory() {
-      if (isLoadingMore || !hasMoreHistory || !allData.length) return;
+      if (isLoadingMore || noMoreHistory || !allCandles.length) return;
+      const myToken = loadToken;
+      const myTf = currentTf;
       isLoadingMore = true;
-      const oldestMs = allData[0].time * 1000 - 1;
-      const reqInterval = currentInterval;
-
-      const raw = await fetchKlines(reqInterval, oldestMs);
-      // Если пользователь успел переключить таймфрейм во время загрузки — игнорируем ответ
-      if (reqInterval !== currentInterval) {
-        isLoadingMore = false;
-        return;
+      try {
+        const oldestMs = (allCandles[0].time - tzOffsetSec) * 1000 - 1;
+        const older = await fetchKlines(myTf, oldestMs);
+        if (myToken !== loadToken || myTf !== currentTf) return;
+        if (!older || !older.length) {
+          noMoreHistory = true;
+          return;
+        }
+        const prevLen = allCandles.length;
+        const prevRange = chart.timeScale().getVisibleLogicalRange();
+        const merged = [...older, ...allCandles];
+        const map = new Map();
+        merged.forEach(c => map.set(c.time, c));
+        allCandles = Array.from(map.values()).sort((a, b) => a.time - b.time);
+        const addedCount = allCandles.length - prevLen;
+        if (addedCount <= 0) {
+          noMoreHistory = true;
+          return;
+        }
+        syncSeriesData();
+        if (prevRange) {
+          chart.timeScale().setVisibleLogicalRange({
+            from: prevRange.from + addedCount,
+            to: prevRange.to + addedCount,
+          });
+        }
+      } finally {
+        if (myToken === loadToken) isLoadingMore = false;
       }
-      if (!raw || raw.length === 0) {
-        hasMoreHistory = false;
-        isLoadingMore = false;
-        return;
-      }
-      if (raw.length < LIMIT) hasMoreHistory = false;
-
-      const older = raw.map(k => ({
-        time: Math.floor(k[0] / 1000),
-        value: parseFloat(k[4]),
-      }));
-      allData = older.concat(allData);
-      series.setData(allData);
-      updateHeader();
-      isLoadingMore = false;
     }
 
-    // Автоматически догружаем старую историю при прокрутке к левому краю
-    chart.timeScale().subscribeVisibleLogicalRangeChange(range => {
-      if (range && range.from < 50) {
-        loadMoreHistory();
-      }
-    });
+    retryBtn.addEventListener('click', () => loadChart(currentTf));
 
-    // Переключение таймфреймов
+    // Кнопки таймфреймов
     document.querySelectorAll('.tf-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        loadInitialData(btn.dataset.tf);
+        currentTf = btn.dataset.tf;
+        syncTfButtonsUI();
+        loadChart(currentTf);
       });
     });
 
-    // Адаптация под размер экрана
-    const resizeObserver = new ResizeObserver(() => {
-      chart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
+    // Свечи / Линия
+    modeCandleBtn.addEventListener('click', () => {
+      endPinchMeasure(null);
+      chartMode = 'candle';
+      candleSeries.applyOptions({ visible: true });
+      lineSeries.applyOptions({ visible: false });
+      syncModeButtonsUI();
+      updateHeader(hoveredCandle);
+      savePrefs();
+      renderRulerOverlay();
     });
-    resizeObserver.observe(container);
 
-    // Первый запуск
-    loadInitialData('15m');
+    modeLineBtn.addEventListener('click', () => {
+      chartMode = 'line';
+      candleSeries.applyOptions({ visible: false });
+      lineSeries.applyOptions({ visible: true });
+      syncModeButtonsUI();
+      updateHeader(hoveredCandle);
+      savePrefs();
+      renderRulerOverlay();
+    });
+
+    // Индикаторы и инструменты
+    ema20Btn.addEventListener('click', () => {
+      showEma20 = !showEma20;
+      ema20Series.applyOptions({ visible: showEma20 });
+      if (showEma20) syncEmaData();
+      syncEmaButtonsUI();
+      savePrefs();
+    });
+
+    ema50Btn.addEventListener('click', () => {
+      showEma50 = !showEma50;
+      ema50Series.applyOptions({ visible: showEma50 });
+      if (showEma50) syncEmaData();
+      syncEmaButtonsUI();
+      savePrefs();
+    });
+
+    hlineBtn.addEventListener('click', () => {
+      activeTool = activeTool === 'hline' ? null : 'hline';
+      rulerHover = null;
+      renderRulerOverlay();
+      resetToolButtons();
+      toolHint.textContent = activeTool === 'hline' ? 'Нажми на график, чтобы поставить уровень' : '';
+    });
+
+    rulerBtn.addEventListener('click', () => {
+      activeTool = activeTool === 'ruler' ? null : 'ruler';
+      rulerHover = null;
+      if (activeTool === 'ruler') {
+        rulerPoints = null;
+        clearRulerOverlay();
+        toolHint.textContent = 'Нажми на первую точку для линейки Δ%';
+      } else {
+        renderRulerOverlay();
+        toolHint.textContent = '';
+      }
+      resetToolButtons();
+    });
+
+    fibBtn.addEventListener('click', () => {
+      activeTool = activeTool === 'fib' ? null : 'fib';
+      fibStart = null;
+      rulerHover = null;
+      renderRulerOverlay();
+      resetToolButtons();
+      toolHint.textContent = activeTool === 'fib' ? 'Нажми на первую точку (минимум или максимум) для Фибо' : '';
+    });
+
+    clearToolsBtn.addEventListener('click', () => {
+      clearFib();
+      clearHLines();
+      rulerPoints = null;
+      rulerHover = null;
+      clearRulerOverlay();
+      activeTool = null;
+      resetToolButtons();
+      toolHint.textContent = '';
+    });
+
+    function resizeChart() {
+      if (container.clientWidth > 0 && container.clientHeight > 0) {
+        chart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
+        renderRulerOverlay();
+      }
+    }
+
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(resizeChart).observe(container);
+    }
+    window.addEventListener('resize', resizeChart);
+
+    loadChart(currentTf);
   </script>
 </body>
 </html>
