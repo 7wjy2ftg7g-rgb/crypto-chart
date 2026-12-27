@@ -48,12 +48,13 @@
 
     <!-- Кнопки переключения таймфреймов -->
     <div class="flex items-center gap-1.5 mt-3 overflow-x-auto no-scrollbar">
-      <button data-tf="1m" data-limit="200" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">1м</button>
-      <button data-tf="15m" data-limit="200" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300 active">15м</button>
-      <button data-tf="1h" data-limit="200" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">1Ч</button>
-      <button data-tf="4h" data-limit="200" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">4Ч</button>
-      <button data-tf="1d" data-limit="365" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">1Д</button>
-      <button data-tf="1w" data-limit="500" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">1Н</button>
+      <button data-tf="1m" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">1м</button>
+      <button data-tf="15m" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300 active">15м</button>
+      <button data-tf="1h" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">1Ч</button>
+      <button data-tf="4h" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">4Ч</button>
+      <button data-tf="1d" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">1Д</button>
+      <button data-tf="1w" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">1Н</button>
+      <button data-tf="1M" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">Всё</button>
     </div>
   </header>
 
@@ -92,6 +93,13 @@
     const priceEl = document.getElementById('pair-price');
     const changeEl = document.getElementById('pair-change');
     const hoverTimeEl = document.getElementById('hover-time');
+
+    const LIMIT = 1000;
+    let currentInterval = '15m';
+    let allData = [];
+    let isLoadingMore = false;
+    let hasMoreHistory = true;
+    let lastCandle = null;
 
     function fmtPrice(p) {
       if (p >= 100) return '$' + p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -145,8 +153,21 @@
       });
     });
 
-    let lastCandle = null;
-    let firstPrice = null;
+    function updateHeader() {
+      if (!allData.length) return;
+      const firstPrice = allData[0].value;
+      lastCandle = allData[allData.length - 1];
+      const pct = ((lastCandle.value - firstPrice) / firstPrice) * 100;
+      const isUp = pct >= 0;
+      series.applyOptions({
+        lineColor: isUp ? '#22c55e' : '#ef4444',
+        topColor: isUp ? 'rgba(34, 197, 94, 0.25)' : 'rgba(239, 68, 68, 0.25)',
+        bottomColor: isUp ? 'rgba(34, 197, 94, 0.01)' : 'rgba(239, 68, 68, 0.01)',
+      });
+      priceEl.textContent = fmtPrice(lastCandle.value);
+      changeEl.textContent = `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
+      changeEl.className = `text-xs font-semibold tabular-nums ${isUp ? 'text-emerald-400' : 'text-rose-400'}`;
+    }
 
     // Обновление заголовка при проведении пальцем по графику
     chart.subscribeCrosshairMove(param => {
@@ -166,54 +187,94 @@
       });
     });
 
-    async function loadData(interval, limit) {
-      loader.style.display = 'flex';
+    async function fetchKlines(interval, endTimeMs = null) {
+      const endParam = endTimeMs ? `&endTime=${endTimeMs}` : '';
       const urls = [
-        `https://data-api.binance.vision/api/v3/klines?symbol=${symbol.toUpperCase()}&interval=${interval}&limit=${limit}`,
-        `https://api.binance.com/api/v3/klines?symbol=${symbol.toUpperCase()}&interval=${interval}&limit=${limit}`,
+        `https://data-api.binance.vision/api/v3/klines?symbol=${symbol.toUpperCase()}&interval=${interval}&limit=${LIMIT}${endParam}`,
+        `https://api.binance.com/api/v3/klines?symbol=${symbol.toUpperCase()}&interval=${interval}&limit=${LIMIT}${endParam}`,
       ];
       for (const url of urls) {
         try {
           const res = await fetch(url);
           if (!res.ok) continue;
           const raw = await res.json();
-          if (!Array.isArray(raw) || raw.length === 0) continue;
-
-          const data = raw.map(k => ({
-            time: Math.floor(k[0] / 1000),
-            value: parseFloat(k[4]),
-          }));
-          firstPrice = data[0].value;
-          lastCandle = data[data.length - 1];
-
-          const pct = ((lastCandle.value - firstPrice) / firstPrice) * 100;
-          const isUp = pct >= 0;
-          series.applyOptions({
-            lineColor: isUp ? '#22c55e' : '#ef4444',
-            topColor: isUp ? 'rgba(34, 197, 94, 0.25)' : 'rgba(239, 68, 68, 0.25)',
-            bottomColor: isUp ? 'rgba(34, 197, 94, 0.01)' : 'rgba(239, 68, 68, 0.01)',
-          });
-          series.setData(data);
-          chart.timeScale().fitContent();
-
-          priceEl.textContent = fmtPrice(lastCandle.value);
-          changeEl.textContent = `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
-          changeEl.className = `text-xs font-semibold tabular-nums ${isUp ? 'text-emerald-400' : 'text-rose-400'}`;
-          loader.style.display = 'none';
-          return;
+          if (Array.isArray(raw)) return raw;
         } catch (e) {
           console.error(e);
         }
       }
-      loader.textContent = `Не удалось загрузить данные для ${label}`;
+      return null;
     }
+
+    async function loadInitialData(interval) {
+      currentInterval = interval;
+      allData = [];
+      hasMoreHistory = true;
+      isLoadingMore = true;
+      loader.style.display = 'flex';
+      loader.textContent = 'Загрузка графика...';
+
+      const raw = await fetchKlines(interval);
+      if (!raw || raw.length === 0) {
+        loader.textContent = `Не удалось загрузить данные для ${label}`;
+        isLoadingMore = false;
+        return;
+      }
+
+      if (raw.length < LIMIT) hasMoreHistory = false;
+      allData = raw.map(k => ({
+        time: Math.floor(k[0] / 1000),
+        value: parseFloat(k[4]),
+      }));
+      series.setData(allData);
+      chart.timeScale().fitContent();
+      updateHeader();
+      loader.style.display = 'none';
+      isLoadingMore = false;
+    }
+
+    async function loadMoreHistory() {
+      if (isLoadingMore || !hasMoreHistory || !allData.length) return;
+      isLoadingMore = true;
+      const oldestMs = allData[0].time * 1000 - 1;
+      const reqInterval = currentInterval;
+
+      const raw = await fetchKlines(reqInterval, oldestMs);
+      // Если пользователь успел переключить таймфрейм во время загрузки — игнорируем ответ
+      if (reqInterval !== currentInterval) {
+        isLoadingMore = false;
+        return;
+      }
+      if (!raw || raw.length === 0) {
+        hasMoreHistory = false;
+        isLoadingMore = false;
+        return;
+      }
+      if (raw.length < LIMIT) hasMoreHistory = false;
+
+      const older = raw.map(k => ({
+        time: Math.floor(k[0] / 1000),
+        value: parseFloat(k[4]),
+      }));
+      allData = older.concat(allData);
+      series.setData(allData);
+      updateHeader();
+      isLoadingMore = false;
+    }
+
+    // Автоматически догружаем старую историю при прокрутке к левому краю
+    chart.timeScale().subscribeVisibleLogicalRangeChange(range => {
+      if (range && range.from < 50) {
+        loadMoreHistory();
+      }
+    });
 
     // Переключение таймфреймов
     document.querySelectorAll('.tf-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
-        loadData(btn.dataset.tf, btn.dataset.limit);
+        loadInitialData(btn.dataset.tf);
       });
     });
 
@@ -224,7 +285,7 @@
     resizeObserver.observe(container);
 
     // Первый запуск
-    loadData('15m', 200);
+    loadInitialData('15m');
   </script>
 </body>
 </html>
