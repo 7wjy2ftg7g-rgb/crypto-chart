@@ -329,15 +329,6 @@
       return `${dd} ${L.months[d.getUTCMonth()]} ${hh}:${mi}`;
     }
 
-    function fmtFullDate(tsSec) {
-      const d = new Date(tsSec * 1000);
-      const dd = String(d.getUTCDate()).padStart(2, '0');
-      const months = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
-      const hh = String(d.getUTCHours()).padStart(2, '0');
-      const mi = String(d.getUTCMinutes()).padStart(2, '0');
-      return `${dd} ${months[d.getUTCMonth()]} ${hh}:${mi}`;
-    }
-
     function syncTfButtonsUI() {
       document.querySelectorAll('.tf-btn').forEach(b => {
         b.className = b.dataset.tf === currentTf
@@ -1269,29 +1260,6 @@
       renderRulerOverlay();
       resetToolButtons();
       toolHint.textContent = activeTool === 'fib' ? L.hintFib1 : '';
-    });
-
-    rulerBtn.addEventListener('click', () => {
-      activeTool = activeTool === 'ruler' ? null : 'ruler';
-      rulerHover = null;
-      if (activeTool === 'ruler') {
-        rulerPoints = null;
-        clearRulerOverlay();
-        toolHint.textContent = 'Нажми на первую точку для линейки Δ%';
-      } else {
-        renderRulerOverlay();
-        toolHint.textContent = '';
-      }
-      resetToolButtons();
-    });
-
-    fibBtn.addEventListener('click', () => {
-      activeTool = activeTool === 'fib' ? null : 'fib';
-      fibStart = null;
-      rulerHover = null;
-      renderRulerOverlay();
-      resetToolButtons();
-      toolHint.textContent = activeTool === 'fib' ? 'Нажми на первую точку (минимум или максимум) для Фибо' : '';
     });
 
     clearToolsBtn.addEventListener('click', () => {
