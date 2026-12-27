@@ -626,7 +626,15 @@
       }
       if (e.cancelable) e.preventDefault();
       const { x, y } = getPointerCoords(e);
-      const time = chart.timeScale().coordinateToTime(x);
+      const ts = chart.timeScale();
+      let time = ts.coordinateToTime(x);
+      if (time === null && allCandles.length) {
+        const logical = ts.coordinateToLogical(x);
+        if (logical !== null && Number.isFinite(logical)) {
+          const idx = Math.max(0, Math.min(allCandles.length - 1, Math.round(logical)));
+          time = allCandles[idx].time;
+        }
+      }
       const price = getActiveSeries().coordinateToPrice(y);
       if (time === null || price === null || !Number.isFinite(price)) return;
       justDraggedRuler = true;
@@ -728,6 +736,8 @@
       if (!isPinching) {
         isPinching = true;
         syncChartInteraction();
+        lineSeries.applyOptions({ crosshairMarkerVisible: false });
+        try { chart.clearCrosshairPosition(); } catch (err) {}
         pinchOverlay.classList.remove('hidden');
       }
       const rect = container.getBoundingClientRect();
@@ -785,6 +795,7 @@
       if (isPinching && (!e || !e.touches || e.touches.length < 2)) {
         isPinching = false;
         pinchOverlay.classList.add('hidden');
+        lineSeries.applyOptions({ crosshairMarkerVisible: true });
         syncChartInteraction();
       }
     }
