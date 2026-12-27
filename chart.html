@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Crypto & bStocks Chart</title>
+  <!-- Telegram Web App SDK -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <!-- TradingView Lightweight Charts -->
+  <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background-color: #0f172a;
+      color: #f8fafc;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tf-btn {
+      transition: all 0.15s ease;
+    }
+    .tf-btn.active {
+      background-color: #3b82f6;
+      color: #ffffff;
+      border-color: #3b82f6;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-full bg-[#0f172a] text-slate-100 select-none">
+
+  <!-- Шапка с ценой и изменением -->
+  <header class="px-4 pt-3 pb-2 border-b border-slate-800 shrink-0">
+    <div class="flex items-baseline justify-between gap-2">
+      <div>
+        <h1 id="pair-title" class="text-lg font-bold tracking-tight text-white">BTC / USDT</h1>
+        <p id="hover-time" class="text-xs text-slate-400 h-4"></p>
+      </div>
+      <div class="text-right">
+        <div id="pair-price" class="text-xl font-bold tabular-nums text-white">—</div>
+        <div id="pair-change" class="text-xs font-semibold tabular-nums text-slate-400">—</div>
+      </div>
+    </div>
+
+    <!-- Кнопки переключения таймфреймов -->
+    <div class="flex items-center gap-1.5 mt-3 overflow-x-auto no-scrollbar">
+      <button data-tf="1m" data-limit="200" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">1м</button>
+      <button data-tf="15m" data-limit="200" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300 active">15м</button>
+      <button data-tf="1h" data-limit="200" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">1Ч</button>
+      <button data-tf="4h" data-limit="200" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">4Ч</button>
+      <button data-tf="1d" data-limit="365" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">1Д</button>
+      <button data-tf="1w" data-limit="500" class="tf-btn px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300">1Н</button>
+    </div>
+  </header>
+
+  <!-- Контейнер для интерактивного графика -->
+  <main class="relative flex-1 w-full min-h-0">
+    <div id="chart-container" class="w-full h-full"></div>
+    <div id="loader" class="absolute inset-0 flex items-center justify-center bg-[#0f172a]/80 text-sm text-slate-300">
+      Загрузка графика...
+    </div>
+  </main>
+
+  <script>
+    // Инициализация Telegram Web App
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      if (tg.setHeaderColor) tg.setHeaderColor('#0f172a');
+      if (tg.setBackgroundColor) tg.setBackgroundColor('#0f172a');
+    }
+
+    // Читаем тикер и опциональные уровни из URL (?symbol=btcusdt&levels=95000,100000)
+    const params = new URLSearchParams(window.location.search);
+    let symbol = (params.get('symbol') || 'btcusdt').toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!symbol.endsWith('usdt')) symbol += 'usdt';
+    const label = symbol.slice(0, -4).toUpperCase();
+    const levels = (params.get('levels') || '')
+      .split(',')
+      .map(v => parseFloat(v))
+      .filter(v => Number.isFinite(v) && v > 0);
+
+    document.getElementById('pair-title').textContent = `${label} / USDT`;
+
+    const container = document.getElementById('chart-container');
+    const loader = document.getElementById('loader');
+    const priceEl = document.getElementById('pair-price');
+    const changeEl = document.getElementById('pair-change');
+    const hoverTimeEl = document.getElementById('hover-time');
+
+    function fmtPrice(p) {
+      if (p >= 100) return '$' + p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      if (p >= 1) return '$' + p.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+      if (p >= 0.01) return '$' + p.toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+      return '$' + p.toFixed(8).replace(/0+$/, '');
+    }
+
+    // Создаём график TradingView Lightweight Charts
+    const chart = LightweightCharts.createChart(container, {
+      layout: {
+        background: { type: 'solid', color: '#0f172a' },
+        textColor: '#94a3b8',
+      },
+      grid: {
+        vertLines: { color: '#1e293b' },
+        horzLines: { color: '#1e293b' },
+      },
+      crosshair: {
+        mode: LightweightCharts.CrosshairMode.Normal,
+        vertLine: { color: '#475569', width: 1, style: 3 },
+        horzLine: { color: '#475569', width: 1, style: 3 },
+      },
+      rightPriceScale: {
+        borderColor: '#334155',
+      },
+      timeScale: {
+        borderColor: '#334155',
+        timeVisible: true,
+        secondsVisible: false,
+      },
+      handleScroll: { vertTouchDrag: false },
+    });
+
+    const series = chart.addAreaSeries({
+      lineWidth: 2,
+      topColor: 'rgba(34, 197, 94, 0.25)',
+      bottomColor: 'rgba(34, 197, 94, 0.01)',
+      lineColor: '#22c55e',
+    });
+
+    // Рисуем активные уровни пользователя пунктирными линиями
+    levels.forEach(lvl => {
+      series.createPriceLine({
+        price: lvl,
+        color: '#f59e0b',
+        lineWidth: 1,
+        lineStyle: LightweightCharts.LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: 'Alert',
+      });
+    });
+
+    let lastCandle = null;
+    let firstPrice = null;
+
+    // Обновление заголовка при проведении пальцем по графику
+    chart.subscribeCrosshairMove(param => {
+      if (!param.time || !param.seriesData.get(series)) {
+        if (lastCandle) {
+          priceEl.textContent = fmtPrice(lastCandle.value);
+          hoverTimeEl.textContent = '';
+        }
+        return;
+      }
+      const val = param.seriesData.get(series).value;
+      priceEl.textContent = fmtPrice(val);
+      const dt = new Date(param.time * 1000);
+      hoverTimeEl.textContent = dt.toLocaleString('ru-RU', {
+        day: '2-digit', month: '2-digit', year: 'numeric',
+        hour: '2-digit', minute: '2-digit',
+      });
+    });
+
+    async function loadData(interval, limit) {
+      loader.style.display = 'flex';
+      const urls = [
+        `https://data-api.binance.vision/api/v3/klines?symbol=${symbol.toUpperCase()}&interval=${interval}&limit=${limit}`,
+        `https://api.binance.com/api/v3/klines?symbol=${symbol.toUpperCase()}&interval=${interval}&limit=${limit}`,
+      ];
+      for (const url of urls) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const raw = await res.json();
+          if (!Array.isArray(raw) || raw.length === 0) continue;
+
+          const data = raw.map(k => ({
+            time: Math.floor(k[0] / 1000),
+            value: parseFloat(k[4]),
+          }));
+          firstPrice = data[0].value;
+          lastCandle = data[data.length - 1];
+
+          const pct = ((lastCandle.value - firstPrice) / firstPrice) * 100;
+          const isUp = pct >= 0;
+          series.applyOptions({
+            lineColor: isUp ? '#22c55e' : '#ef4444',
+            topColor: isUp ? 'rgba(34, 197, 94, 0.25)' : 'rgba(239, 68, 68, 0.25)',
+            bottomColor: isUp ? 'rgba(34, 197, 94, 0.01)' : 'rgba(239, 68, 68, 0.01)',
+          });
+          series.setData(data);
+          chart.timeScale().fitContent();
+
+          priceEl.textContent = fmtPrice(lastCandle.value);
+          changeEl.textContent = `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
+          changeEl.className = `text-xs font-semibold tabular-nums ${isUp ? 'text-emerald-400' : 'text-rose-400'}`;
+          loader.style.display = 'none';
+          return;
+        } catch (e) {
+          console.error(e);
+        }
+      }
+      loader.textContent = `Не удалось загрузить данные для ${label}`;
+    }
+
+    // Переключение таймфреймов
+    document.querySelectorAll('.tf-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        loadData(btn.dataset.tf, btn.dataset.limit);
+      });
+    });
+
+    // Адаптация под размер экрана
+    const resizeObserver = new ResizeObserver(() => {
+      chart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
+    });
+    resizeObserver.observe(container);
+
+    // Первый запуск
+    loadData('15m', 200);
+  </script>
+</body>
+</html>
