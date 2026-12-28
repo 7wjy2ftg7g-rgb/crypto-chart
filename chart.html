@@ -73,7 +73,7 @@
 
     <!-- Область графика -->
     <div id="chartContainer" class="relative flex-1 w-full min-h-[260px]">
-      <div id="loading" class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0f172a]/92 z-30 text-slate-300 text-sm px-4 text-center">
+      <div id="loading" class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0f172a]/92 z-40 text-slate-300 text-sm px-4 text-center">
         <div id="loadingText">Загрузка графика...</div>
         <button id="retryBtn" class="hidden px-4 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white border border-blue-500 active:scale-95">Повторить</button>
       </div>
@@ -190,6 +190,7 @@
         alertSending: 'Сохраняю алерт {p}...',
         alertSaved: '✅ Алерт сохранён: {p}',
         alertError: '❌ Не удалось сохранить алерт',
+        alertInvalid: 'Введи корректную цену больше 0',
         hintRuler1: 'Нажми на первую точку для линейки Δ%',
         hintRuler2: 'Нажми на вторую точку для замера Δ%',
         hintFib1: 'Нажми на первую точку (минимум или максимум) для Фибо',
@@ -220,6 +221,7 @@
         alertSending: 'Saving alert {p}...',
         alertSaved: '✅ Alert saved: {p}',
         alertError: '❌ Failed to save alert',
+        alertInvalid: 'Enter a valid price greater than 0',
         hintRuler1: 'Tap the first point for Δ% ruler',
         hintRuler2: 'Tap the second point to measure Δ%',
         hintFib1: 'Tap the first point (low or high) for Fib',
@@ -250,6 +252,7 @@
         alertSending: 'ალერტი ინახება {p}...',
         alertSaved: '✅ ალერტი შენახულია: {p}',
         alertError: '❌ ალერტი ვერ შეინახა',
+        alertInvalid: 'შეიყვანე სწორი ფასი 0-ზე მეტი',
         hintRuler1: 'დააჭირე პირველ წერტილს Δ% სახაზავისთვის',
         hintRuler2: 'დააჭირე მეორე წერტილს Δ%-ის გასაზომად',
         hintFib1: 'დააჭირე პირველ წერტილს (მინ. ან მაქს.) ფიბოსთვის',
@@ -299,6 +302,7 @@
     const alertCancelBtn = document.getElementById('alertCancelBtn');
     const alertSaveBtn = document.getElementById('alertSaveBtn');
     const API_ADD_LEVEL_URL = 'https://worker-production-6b25e243.up.railway.app/api/add_level';
+    const pinchOverlay = document.getElementById('pinchOverlay');
     const pinchLine1 = document.getElementById('pinchLine1');
     const pinchDot1 = document.getElementById('pinchDot1');
     const pinchLine2 = document.getElementById('pinchLine2');
@@ -331,11 +335,12 @@
     let noMoreHistory = false;
     let ws = null;
     let wsReconnectTimer = null;
+    let wsHostIdx = 0;
     let loadToken = 0;
 
     let showEma20 = Boolean(prefs.ema20);
     let showEma50 = Boolean(prefs.ema50);
-    let activeTool = null; // null | 'hline' | 'ruler' | 'fib'
+    let activeTool = null; // null | 'hline' | 'alert' | 'ruler' | 'fib'
     let fibStart = null;
     let fibLines = []; // [{ c, l }]
     let hLines = [];   // [{ c, l }]
@@ -350,22 +355,37 @@
     let justDraggedPriceAxis = false;
     let isPinching = false;
 
+    function isOverlayTarget(e) {
+      return Boolean(
+        e.target &&
+        typeof e.target.closest === 'function' &&
+        e.target.closest('#alertPanel, #loading, #jumpRightBtn')
+      );
+    }
+
     function fmtPrice(p) {
       if (!Number.isFinite(p)) return '—';
-      if (p >= 100) return `$${p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-      if (p >= 1) return `$${p.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`;
-      if (p >= 0.01) return `$${p.toFixed(4)}`;
-      return `$${p.toFixed(8).replace(/0+$/, '').replace(/\.$/, '')}`;
+      const abs = Math.abs(p);
+      if (abs < 1e-12) return '$0';
+      if (abs >= 100) return `$${p.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      if (abs >= 1) return `$${p.toLocaleString('en-US', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}`;
+      if (abs >= 0.01) return `$${p.toFixed(4)}`;
+      const exp = Math.floor(Math.log10(abs));
+      const decimals = Math.min(12, Math.max(8, -exp + 3));
+      return `$${p.toFixed(decimals).replace(/0+$/, '').replace(/\.$/, '')}`;
     }
 
     function fmtDiff(diff) {
+      if (!Number.isFinite(diff)) return '+0.00';
       const abs = Math.abs(diff);
-      if (abs < 1e-10) return '+0.00';
+      if (abs < 1e-12) return '+0.00';
       const sign = diff > 0 ? '+' : '';
       if (abs >= 1) return `${sign}${diff.toFixed(2)}`;
       if (abs >= 0.001) return `${sign}${diff.toFixed(5)}`;
-      const s = diff.toFixed(8).replace(/0+$/, '').replace(/\.$/, '');
-      return s === '-0' ? '+0.00' : `${sign}${s}`;
+      const exp = Math.floor(Math.log10(abs));
+      const decimals = Math.min(12, Math.max(8, -exp + 2));
+      const s = diff.toFixed(decimals).replace(/0+$/, '').replace(/\.$/, '');
+      return (s === '-0' || s === '0') ? '+0.00' : `${sign}${s}`;
     }
 
     function fmtShortDate(tsSec, tf) {
@@ -721,7 +741,8 @@
 
           const labelW = Math.max(120, text.length * 7.2 + 16);
           const labelX = Math.max(6, Math.min(Math.max(6, plotW - labelW - 6), rx + rw / 2 - labelW / 2));
-          const labelY = ry > 32 ? ry - 26 : ry + rh + 6;
+          const rawLabelY = ry > 32 ? ry - 26 : ry + rh + 6;
+          const labelY = Math.max(6, Math.min(Math.max(6, h - 26), rawLabelY));
 
           inner +=
             `<rect x="${rx}" y="${ry}" width="${rw}" height="${rh}" fill="${fill}" stroke="${stroke}" stroke-width="1" stroke-dasharray="4 3" />` +
@@ -743,6 +764,7 @@
     }
 
     function startRulerDrag(e) {
+      if (isOverlayTarget(e)) return;
       if (isPriceAxisDragging || isPinching) return;
       if (!rulerPoints || !rulerPoints.p1 || !rulerPoints.p2) return;
       if (e.touches && e.touches.length > 1) return;
@@ -820,6 +842,7 @@
     }
 
     container.addEventListener('touchstart', (e) => {
+      if (isOverlayTarget(e)) return;
       if (e.touches.length >= 2) {
         if (isPriceAxisDragging) endPriceAxisDrag();
         return;
@@ -876,6 +899,7 @@
 
     function updatePinchMeasure(e) {
       if (chartMode !== 'line') return;
+      if (!isPinching && isOverlayTarget(e)) return;
       if (!e.touches || e.touches.length < 2 || !allCandles.length) return;
       if (e.cancelable) e.preventDefault();
       if (!isPinching) {
@@ -979,7 +1003,7 @@
       if (!param || !param.point) return;
       if (activeTool === 'ruler' && !param.time) return;
       const price = getActiveSeries().coordinateToPrice(param.point.y);
-      if (price === null || !Number.isFinite(price)) return;
+      if (price === null || !Number.isFinite(price) || price <= 0) return;
 
       if (activeTool === 'alert') {
         setAlertDraftPrice(price);
@@ -1086,6 +1110,21 @@
       jumpRightBtn.classList.add('hidden');
     });
 
+    function normalizeKlines(raw) {
+      const map = new Map();
+      for (const k of raw) {
+        if (!Array.isArray(k) || k.length < 5) continue;
+        const t = Math.floor(Number(k[0]) / 1000) + tzOffsetSec;
+        const o = parseFloat(k[1]);
+        const h = parseFloat(k[2]);
+        const l = parseFloat(k[3]);
+        const c = parseFloat(k[4]);
+        if (![t, o, h, l, c].every(Number.isFinite) || o <= 0 || h <= 0 || l <= 0 || c <= 0) continue;
+        map.set(t, { time: t, open: o, high: h, low: l, close: c });
+      }
+      return Array.from(map.values()).sort((a, b) => a.time - b.time);
+    }
+
     async function fetchKlines(tf, endTimeMs = null) {
       const limit = 500;
       const endParam = endTimeMs ? `&endTime=${endTimeMs}` : '';
@@ -1104,13 +1143,7 @@
           if (!r.ok) continue;
           const data = await r.json();
           if (Array.isArray(data)) {
-            return data.map(k => ({
-              time: Math.floor(k[0] / 1000) + tzOffsetSec,
-              open: parseFloat(k[1]),
-              high: parseFloat(k[2]),
-              low: parseFloat(k[3]),
-              close: parseFloat(k[4]),
-            }));
+            return normalizeKlines(data);
           }
         } catch (e) {
           if (timer) clearTimeout(timer);
@@ -1135,8 +1168,12 @@
 
     function connectWs(tf, myToken) {
       closeWs();
+      const wsHosts = [
+        `wss://data-stream.binance.vision/ws/${symbol}@kline_${tf}`,
+        `wss://stream.binance.com:9443/ws/${symbol}@kline_${tf}`,
+      ];
       try {
-        const socket = new WebSocket(`wss://data-stream.binance.vision/ws/${symbol}@kline_${tf}`);
+        const socket = new WebSocket(wsHosts[wsHostIdx % wsHosts.length]);
         ws = socket;
         socket.onmessage = (ev) => {
           if (myToken !== loadToken || !allCandles.length) return;
@@ -1145,12 +1182,15 @@
           if (!msg || !msg.k) return;
           const k = msg.k;
           const c = {
-            time: Math.floor(k.t / 1000) + tzOffsetSec,
+            time: Math.floor(Number(k.t) / 1000) + tzOffsetSec,
             open: parseFloat(k.o),
             high: parseFloat(k.h),
             low: parseFloat(k.l),
             close: parseFloat(k.c),
           };
+          if (![c.time, c.open, c.high, c.low, c.close].every(Number.isFinite) || c.open <= 0 || c.high <= 0 || c.low <= 0 || c.close <= 0) {
+            return;
+          }
           const last = allCandles[allCandles.length - 1];
           if (c.time < last.time) return;
           if (c.time === last.time) {
@@ -1162,10 +1202,14 @@
           lineSeries.update({ time: c.time, value: c.close });
           updateEmaTick(c);
           updateHeader(hoveredCandle);
+          if (activeTool === 'alert' && Number.isFinite(alertDraftPrice)) {
+            updateAlertDraftPct();
+          }
           if (rulerPoints) renderRulerOverlay();
         };
         socket.onclose = () => {
           if (myToken !== loadToken || currentTf !== tf) return;
+          wsHostIdx = (wsHostIdx + 1) % wsHosts.length;
           wsReconnectTimer = setTimeout(() => {
             if (myToken === loadToken && currentTf === tf) connectWs(tf, myToken);
           }, 3000);
@@ -1212,10 +1256,22 @@
 
     async function loadChart(tf) {
       const myToken = ++loadToken;
+      const tfChanged = tf !== currentTf;
       currentTf = tf;
       hoveredCandle = null;
       isLoadingMore = false;
       noMoreHistory = false;
+      if (tfChanged) {
+        rulerPoints = null;
+        rulerHover = null;
+        clearRulerOverlay();
+        if (activeTool === 'ruler') {
+          toolHint.textContent = L.hintRuler1;
+        } else if (activeTool !== 'alert' && activeTool !== 'hline' && activeTool !== 'fib') {
+          toolHint.textContent = '';
+        }
+        updateClearBtnVisibility();
+      }
       closeWs();
       syncTfButtonsUI();
       savePrefs();
@@ -1234,6 +1290,9 @@
 
       allCandles = klines;
       syncSeriesData();
+      if (activeTool === 'alert' && !Number.isFinite(alertDraftPrice) && allCandles.length) {
+        setAlertDraftPrice(allCandles[allCandles.length - 1].close);
+      }
       loadingEl.classList.add('hidden');
       resizeChart();
       chart.timeScale().setVisibleLogicalRange({
@@ -1254,6 +1313,7 @@
 
     modeCandleBtn.addEventListener('click', () => {
       if (chartMode === 'candle') return;
+      endPinchMeasure();
       chartMode = 'candle';
       candleSeries.applyOptions({ visible: true });
       lineSeries.applyOptions({ visible: false });
@@ -1311,10 +1371,13 @@
     }
 
     function formatDraftInput(p) {
+      if (!Number.isFinite(p) || p <= 0) return '';
       if (p >= 100) return p.toFixed(2);
       if (p >= 1) return p.toFixed(3);
       if (p >= 0.01) return p.toFixed(4);
-      return p.toFixed(8).replace(/0+$/, '').replace(/\.$/, '');
+      const exp = Math.floor(Math.log10(p));
+      const decimals = Math.min(12, Math.max(8, -exp + 3));
+      return p.toFixed(decimals).replace(/0+$/, '').replace(/\.$/, '');
     }
 
     function removeAlertDraftLine() {
@@ -1366,6 +1429,7 @@
       alertPanel.classList.add('hidden');
       removeAlertDraftLine();
       alertDraftPrice = null;
+      alertSaveBtn.disabled = false;
       if (activeTool === 'alert') {
         activeTool = null;
         resetToolButtons();
@@ -1382,14 +1446,22 @@
       rulerHover = null;
       renderRulerOverlay();
       resetToolButtons();
+      alertSaveBtn.disabled = false;
       toolHint.textContent = L.hintAlert;
       const basePrice = allCandles.length ? allCandles[allCandles.length - 1].close : null;
-      if (basePrice) setAlertDraftPrice(basePrice);
+      if (basePrice) {
+        setAlertDraftPrice(basePrice);
+      } else {
+        alertPriceInput.value = '';
+        updateAlertDraftPct();
+      }
       alertPanel.classList.remove('hidden');
     });
 
     alertPriceInput.addEventListener('input', () => {
-      const val = parseFloat(alertPriceInput.value.replace(',', '.'));
+      const rawVal = (alertPriceInput.value || '').trim().replace(',', '.');
+      if (!/^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(rawVal)) return;
+      const val = parseFloat(rawVal);
       if (Number.isFinite(val) && val > 0) setAlertDraftPrice(val, false);
     });
 
@@ -1401,7 +1473,7 @@
 
     alertPlusBtn.addEventListener('click', () => {
       const cur = Number.isFinite(alertDraftPrice) ? alertDraftPrice : (allCandles.length ? allCandles[allCandles.length - 1].close : 0);
-      const next = cur + getAlertStep(cur);
+      const next = Math.min(1e12, cur + getAlertStep(cur));
       setAlertDraftPrice(next);
     });
 
@@ -1411,15 +1483,28 @@
     });
 
     alertSaveBtn.addEventListener('click', () => {
-      const price = parseFloat((alertPriceInput.value || '').replace(',', '.'));
-      if (!Number.isFinite(price) || price <= 0) return;
+      if (alertSaveBtn.disabled) return;
+      const rawVal = (alertPriceInput.value || '').trim().replace(',', '.');
+      const price = /^(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(rawVal) ? parseFloat(rawVal) : NaN;
+      if (!Number.isFinite(price) || price < 1e-10 || price > 1e12) {
+        toolHint.textContent = L.alertInvalid;
+        return;
+      }
+      alertSaveBtn.disabled = true;
       closeAlertPanel();
       toolHint.textContent = L.alertSending.replace('{p}', fmtPrice(price));
       const initData = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) || '';
+      let controller = null;
+      let timer = null;
+      try {
+        controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        if (controller) timer = setTimeout(() => controller.abort(), 10000);
+      } catch (e) {}
       fetch(API_ADD_LEVEL_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ initData, symbol, price }),
+        signal: controller ? controller.signal : undefined,
       })
         .then(r => r.json().catch(() => ({ ok: false })))
         .then(res => {
@@ -1439,10 +1524,14 @@
         })
         .catch(() => {
           toolHint.textContent = L.alertError;
+        })
+        .finally(() => {
+          if (timer) clearTimeout(timer);
         });
     });
 
     rulerBtn.addEventListener('click', () => {
+      if (activeTool === 'alert') closeAlertPanel();
       activeTool = activeTool === 'ruler' ? null : 'ruler';
       rulerHover = null;
       if (activeTool === 'ruler') {
@@ -1457,6 +1546,7 @@
     });
 
     fibBtn.addEventListener('click', () => {
+      if (activeTool === 'alert') closeAlertPanel();
       activeTool = activeTool === 'fib' ? null : 'fib';
       fibStart = null;
       rulerHover = null;
@@ -1466,6 +1556,7 @@
     });
 
     clearToolsBtn.addEventListener('click', () => {
+      closeAlertPanel();
       clearFib();
       clearHLines();
       rulerPoints = null;
