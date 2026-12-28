@@ -354,6 +354,20 @@
     let isPriceAxisDragging = false;
     let justDraggedPriceAxis = false;
     let isPinching = false;
+    let pinchHoldTimer = null;
+    let pinchStartTouches = null;
+    let pinchCancelledAsZoom = false;
+    let lastTwoFingerEvent = null;
+
+    function clearPinchHold() {
+      if (pinchHoldTimer) {
+        clearTimeout(pinchHoldTimer);
+        pinchHoldTimer = null;
+      }
+      pinchStartTouches = null;
+      pinchCancelledAsZoom = false;
+      lastTwoFingerEvent = null;
+    }
 
     function isOverlayTarget(e) {
       return Boolean(
@@ -961,6 +975,7 @@
     }
 
     function endPinchMeasure(e) {
+      clearPinchHold();
       if (isPinching && (!e || !e.touches || e.touches.length < 2)) {
         isPinching = false;
         pinchOverlay.classList.add('hidden');
@@ -969,8 +984,55 @@
       }
     }
 
-    container.addEventListener('touchstart', (e) => { if (e.touches.length >= 2) updatePinchMeasure(e); }, { passive: false });
-    container.addEventListener('touchmove', (e) => { if (e.touches.length >= 2) updatePinchMeasure(e); }, { passive: false });
+    // Стандартный зум двумя пальцами работает и на Свечах, и на Линии.
+    // В режиме Линии удержание двух пальцев на месте (~280мс) включает замер Δ%.
+    container.addEventListener('touchstart', (e) => {
+      if (e.touches.length >= 2 && chartMode === 'line' && !isOverlayTarget(e)) {
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        pinchStartTouches = { x0: t0.clientX, y0: t0.clientY, x1: t1.clientX, y1: t1.clientY };
+        pinchCancelledAsZoom = false;
+        lastTwoFingerEvent = e;
+        if (pinchHoldTimer) clearTimeout(pinchHoldTimer);
+        pinchHoldTimer = setTimeout(() => {
+          pinchHoldTimer = null;
+          if (!pinchCancelledAsZoom && !isPinching && lastTwoFingerEvent) {
+            try {
+              if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.HapticFeedback) {
+                window.Telegram.WebApp.HapticFeedback.impactOccurred('light');
+              }
+            } catch (err) {}
+            updatePinchMeasure(lastTwoFingerEvent);
+          }
+        }, 280);
+      }
+    }, { passive: false });
+
+    container.addEventListener('touchmove', (e) => {
+      if (e.touches.length < 2) return;
+      if (isPinching) {
+        updatePinchMeasure(e);
+        return;
+      }
+      if (pinchStartTouches && !pinchCancelledAsZoom) {
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        const move0 = Math.hypot(t0.clientX - pinchStartTouches.x0, t0.clientY - pinchStartTouches.y0);
+        const move1 = Math.hypot(t1.clientX - pinchStartTouches.x1, t1.clientY - pinchStartTouches.y1);
+        const startDist = Math.hypot(pinchStartTouches.x1 - pinchStartTouches.x0, pinchStartTouches.y1 - pinchStartTouches.y0);
+        const curDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+        if (move0 > 12 || move1 > 12 || Math.abs(curDist - startDist) > 12) {
+          pinchCancelledAsZoom = true;
+          if (pinchHoldTimer) {
+            clearTimeout(pinchHoldTimer);
+            pinchHoldTimer = null;
+          }
+        } else {
+          lastTwoFingerEvent = e;
+        }
+      }
+    }, { passive: false });
+
     container.addEventListener('touchend', endPinchMeasure);
     container.addEventListener('touchcancel', endPinchMeasure);
 
@@ -1313,6 +1375,7 @@
 
     modeCandleBtn.addEventListener('click', () => {
       if (chartMode === 'candle') return;
+      clearPinchHold();
       endPinchMeasure();
       chartMode = 'candle';
       candleSeries.applyOptions({ visible: true });
