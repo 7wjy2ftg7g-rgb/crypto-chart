@@ -62,6 +62,7 @@
         <button id="ema20Btn" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/40 shrink-0">EMA20</button>
         <button id="ema50Btn" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/40 shrink-0">EMA50</button>
         <button id="hlineBtn" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 shrink-0">Уровень</button>
+        <button id="alertBtn" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/40 shrink-0">🔔 Алерт</button>
         <button id="rulerBtn" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 shrink-0">Δ%</button>
         <button id="fibBtn" class="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-purple-500/15 text-purple-300 border border-purple-500/40 shrink-0">Фибо</button>
         <button id="clearToolsBtn" class="hidden px-2.5 py-1 rounded-lg text-[11px] font-medium bg-rose-500/15 text-rose-300 border border-rose-500/40 shrink-0">✕</button>
@@ -84,6 +85,26 @@
 
       <!-- SVG-оверлей для линейки Δ% -->
       <svg id="rulerOverlay" class="absolute inset-0 w-full h-full pointer-events-none z-10"></svg>
+
+      <!-- Панель точной установки алерта -->
+      <div id="alertPanel" class="hidden absolute bottom-3 left-2.5 right-2.5 z-30 rounded-2xl bg-[#0b1220]/95 backdrop-blur-md border border-amber-500/40 p-3 shadow-2xl">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div class="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
+            <span id="alertPanelTitle">🔔 Алерт уровня</span>
+          </div>
+          <div id="alertPanelPct" class="text-[11px] font-semibold text-slate-400">0.00%</div>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="alertMinusBtn" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold active:scale-95 shrink-0">−</button>
+          <input id="alertPriceInput" type="number" step="any" inputmode="decimal"
+            class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#0f172a] border border-slate-700 text-white text-sm font-bold text-center outline-none focus:border-amber-400" />
+          <button id="alertPlusBtn" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold active:scale-95 shrink-0">+</button>
+        </div>
+        <div class="flex items-center gap-2 mt-2.5">
+          <button id="alertCancelBtn" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 text-xs font-semibold active:scale-95">Отмена</button>
+          <button id="alertSaveBtn" class="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-[#0b1220] text-xs font-bold active:scale-95">✓ Сохранить</button>
+        </div>
+      </div>
 
       <!-- Оверлей для мультитач-замера двумя пальцами -->
       <div id="pinchOverlay" class="absolute inset-0 overflow-hidden pointer-events-none z-20 hidden">
@@ -161,6 +182,14 @@
         hintHline: 'Нажми на график, чтобы поставить уровень',
         hintHlineOne: 'Уровень: {p} — поставь ещё один для сравнения',
         hintHlineDiff: 'Разница: {p1} → {p2} | {sign}{pct}% ({diff}$)',
+        alertBtn: '🔔 Алерт',
+        hintAlert: 'Подправь цену ниже или тапни по графику',
+        alertPanelTitle: '🔔 Алерт уровня',
+        alertCancel: 'Отмена',
+        alertSave: '✓ Сохранить',
+        alertSending: 'Сохраняю алерт {p}...',
+        alertSaved: '✅ Алерт сохранён: {p}',
+        alertError: '❌ Не удалось сохранить алерт',
         hintRuler1: 'Нажми на первую точку для линейки Δ%',
         hintRuler2: 'Нажми на вторую точку для замера Δ%',
         hintFib1: 'Нажми на первую точку (минимум или максимум) для Фибо',
@@ -183,6 +212,14 @@
         hintHline: 'Tap the chart to place a level',
         hintHlineOne: 'Level: {p} — add another to compare',
         hintHlineDiff: 'Diff: {p1} → {p2} | {sign}{pct}% ({diff}$)',
+        alertBtn: '🔔 Alert',
+        hintAlert: 'Adjust price below or tap the chart',
+        alertPanelTitle: '🔔 Price alert',
+        alertCancel: 'Cancel',
+        alertSave: '✓ Save',
+        alertSending: 'Saving alert {p}...',
+        alertSaved: '✅ Alert saved: {p}',
+        alertError: '❌ Failed to save alert',
         hintRuler1: 'Tap the first point for Δ% ruler',
         hintRuler2: 'Tap the second point to measure Δ%',
         hintFib1: 'Tap the first point (low or high) for Fib',
@@ -205,6 +242,14 @@
         hintHline: 'დააჭირე გრაფიკს დონის დასაყენებლად',
         hintHlineOne: 'დონე: {p} — დაამატე მეორე შესადარებლად',
         hintHlineDiff: 'სხვაობა: {p1} → {p2} | {sign}{pct}% ({diff}$)',
+        alertBtn: '🔔 ალერტი',
+        hintAlert: 'შეასწორე ფასი ქვემოთ ან დააჭირე გრაფიკს',
+        alertPanelTitle: '🔔 ფასის ალერტი',
+        alertCancel: 'გაუქმება',
+        alertSave: '✓ შენახვა',
+        alertSending: 'ალერტი ინახება {p}...',
+        alertSaved: '✅ ალერტი შენახულია: {p}',
+        alertError: '❌ ალერტი ვერ შეინახა',
         hintRuler1: 'დააჭირე პირველ წერტილს Δ% სახაზავისთვის',
         hintRuler2: 'დააჭირე მეორე წერტილს Δ%-ის გასაზომად',
         hintFib1: 'დააჭირე პირველ წერტილს (მინ. ან მაქს.) ფიბოსთვის',
@@ -241,11 +286,19 @@
     const ema20Btn = document.getElementById('ema20Btn');
     const ema50Btn = document.getElementById('ema50Btn');
     const hlineBtn = document.getElementById('hlineBtn');
+    const alertBtn = document.getElementById('alertBtn');
     const rulerBtn = document.getElementById('rulerBtn');
     const fibBtn = document.getElementById('fibBtn');
     const clearToolsBtn = document.getElementById('clearToolsBtn');
-
-    const pinchOverlay = document.getElementById('pinchOverlay');
+    const alertPanel = document.getElementById('alertPanel');
+    const alertPanelTitle = document.getElementById('alertPanelTitle');
+    const alertPanelPct = document.getElementById('alertPanelPct');
+    const alertPriceInput = document.getElementById('alertPriceInput');
+    const alertMinusBtn = document.getElementById('alertMinusBtn');
+    const alertPlusBtn = document.getElementById('alertPlusBtn');
+    const alertCancelBtn = document.getElementById('alertCancelBtn');
+    const alertSaveBtn = document.getElementById('alertSaveBtn');
+    const API_ADD_LEVEL_URL = 'https://worker-production-6b25e243.up.railway.app/api/add_level';
     const pinchLine1 = document.getElementById('pinchLine1');
     const pinchDot1 = document.getElementById('pinchDot1');
     const pinchLine2 = document.getElementById('pinchLine2');
@@ -261,6 +314,10 @@
     modeCandleBtn.textContent = L.candle;
     modeLineBtn.textContent = L.line;
     hlineBtn.textContent = L.hline;
+    alertBtn.textContent = L.alertBtn;
+    alertPanelTitle.textContent = L.alertPanelTitle;
+    alertCancelBtn.textContent = L.alertCancel;
+    alertSaveBtn.textContent = L.alertSave;
     fibBtn.textContent = L.fib;
     document.querySelectorAll('.tf-btn').forEach(b => {
       if (L.tf[b.dataset.tf]) b.textContent = L.tf[b.dataset.tf];
@@ -283,6 +340,8 @@
     let fibLines = []; // [{ c, l }]
     let hLines = [];   // [{ c, l }]
     let hLinePrices = [];
+    let alertDraftLine = null; // { c, l }
+    let alertDraftPrice = null;
     let rulerPoints = null; // { p1, p2 }
     let rulerHover = null;
     let draggingHandle = null;
@@ -371,6 +430,9 @@
       hlineBtn.className = activeTool === 'hline'
         ? 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-cyan-500/35 text-cyan-200 border border-cyan-400 shrink-0'
         : 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 shrink-0';
+      alertBtn.className = activeTool === 'alert'
+        ? 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-amber-500/35 text-amber-200 border border-amber-400 shrink-0'
+        : 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/40 shrink-0';
       rulerBtn.className = activeTool === 'ruler'
         ? 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-emerald-500/35 text-emerald-200 border border-emerald-400 shrink-0'
         : 'px-2.5 py-1 rounded-lg text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 shrink-0';
@@ -919,6 +981,11 @@
       const price = getActiveSeries().coordinateToPrice(param.point.y);
       if (price === null || !Number.isFinite(price)) return;
 
+      if (activeTool === 'alert') {
+        setAlertDraftPrice(price);
+        return;
+      }
+
       if (activeTool === 'hline') {
         addPriceLineBoth({
           price,
@@ -1109,134 +1176,270 @@
       } catch (e) {}
     }
 
+    async function loadMoreHistory() {
+      if (isLoadingMore || noMoreHistory || !allCandles.length) return;
+      isLoadingMore = true;
+      const myToken = loadToken;
+      const firstTsMs = (allCandles[0].time - tzOffsetSec) * 1000 - 1;
+      const older = await fetchKlines(currentTf, firstTsMs);
+      if (myToken !== loadToken) {
+        isLoadingMore = false;
+        return;
+      }
+      if (!older || !older.length) {
+        noMoreHistory = true;
+        isLoadingMore = false;
+        return;
+      }
+      const existingFirst = allCandles[0].time;
+      const filtered = older.filter(c => c.time < existingFirst);
+      if (!filtered.length) {
+        noMoreHistory = true;
+        isLoadingMore = false;
+        return;
+      }
+      const prevRange = chart.timeScale().getVisibleLogicalRange();
+      allCandles = filtered.concat(allCandles);
+      syncSeriesData();
+      if (prevRange) {
+        chart.timeScale().setVisibleLogicalRange({
+          from: prevRange.from + filtered.length,
+          to: prevRange.to + filtered.length,
+        });
+      }
+      isLoadingMore = false;
+    }
+
     async function loadChart(tf) {
       const myToken = ++loadToken;
       currentTf = tf;
       hoveredCandle = null;
       isLoadingMore = false;
       noMoreHistory = false;
-      savePrefs();
       closeWs();
+      syncTfButtonsUI();
+      savePrefs();
+
+      loadingEl.classList.remove('hidden');
       loadingTextEl.textContent = L.loading;
       retryBtn.classList.add('hidden');
-      loadingEl.classList.remove('hidden');
 
-      const data = await fetchKlines(tf);
+      const klines = await fetchKlines(tf);
       if (myToken !== loadToken) return;
-      if (!data || !data.length) {
+      if (!klines || !klines.length) {
         loadingTextEl.textContent = L.loadError;
         retryBtn.classList.remove('hidden');
         return;
       }
 
-      allCandles = data;
+      allCandles = klines;
       syncSeriesData();
-      if (allCandles.length > 75) {
-        chart.timeScale().setVisibleLogicalRange({
-          from: allCandles.length - 70,
-          to: allCandles.length + 6,
-        });
-      } else {
-        chart.timeScale().fitContent();
-      }
       loadingEl.classList.add('hidden');
-      jumpRightBtn.classList.add('hidden');
+      resizeChart();
+      chart.timeScale().setVisibleLogicalRange({
+        from: Math.max(0, allCandles.length - 70),
+        to: allCandles.length + 6,
+      });
       connectWs(tf, myToken);
-      renderRulerOverlay();
     }
 
-    async function loadMoreHistory() {
-      if (isLoadingMore || noMoreHistory || !allCandles.length) return;
-      const myToken = loadToken;
-      const myTf = currentTf;
-      isLoadingMore = true;
-      try {
-        const oldestMs = (allCandles[0].time - tzOffsetSec) * 1000 - 1;
-        const older = await fetchKlines(myTf, oldestMs);
-        if (myToken !== loadToken || myTf !== currentTf) return;
-        if (!older || !older.length) {
-          noMoreHistory = true;
-          return;
-        }
-        const prevLen = allCandles.length;
-        const prevRange = chart.timeScale().getVisibleLogicalRange();
-        const merged = [...older, ...allCandles];
-        const map = new Map();
-        merged.forEach(c => map.set(c.time, c));
-        allCandles = Array.from(map.values()).sort((a, b) => a.time - b.time);
-        const addedCount = allCandles.length - prevLen;
-        if (addedCount <= 0) {
-          noMoreHistory = true;
-          return;
-        }
-        syncSeriesData();
-        if (prevRange) {
-          chart.timeScale().setVisibleLogicalRange({
-            from: prevRange.from + addedCount,
-            to: prevRange.to + addedCount,
-          });
-        }
-      } finally {
-        if (myToken === loadToken) isLoadingMore = false;
-      }
-    }
-
-    retryBtn.addEventListener('click', () => loadChart(currentTf));
-
-    // Кнопки таймфреймов
     document.querySelectorAll('.tf-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        currentTf = btn.dataset.tf;
-        syncTfButtonsUI();
-        loadChart(currentTf);
+        const tf = btn.dataset.tf;
+        if (tf && tf !== currentTf) loadChart(tf);
       });
     });
 
-    // Свечи / Линия
+    retryBtn.addEventListener('click', () => loadChart(currentTf));
+
     modeCandleBtn.addEventListener('click', () => {
-      endPinchMeasure(null);
+      if (chartMode === 'candle') return;
       chartMode = 'candle';
       candleSeries.applyOptions({ visible: true });
       lineSeries.applyOptions({ visible: false });
       syncModeButtonsUI();
-      updateHeader(hoveredCandle);
       savePrefs();
+      updateHeader(hoveredCandle);
       renderRulerOverlay();
     });
 
     modeLineBtn.addEventListener('click', () => {
+      if (chartMode === 'line') return;
       chartMode = 'line';
       candleSeries.applyOptions({ visible: false });
       lineSeries.applyOptions({ visible: true });
       syncModeButtonsUI();
-      updateHeader(hoveredCandle);
       savePrefs();
+      updateHeader(hoveredCandle);
       renderRulerOverlay();
     });
 
-    // Индикаторы и инструменты
     ema20Btn.addEventListener('click', () => {
       showEma20 = !showEma20;
       ema20Series.applyOptions({ visible: showEma20 });
-      if (showEma20) syncEmaData();
       syncEmaButtonsUI();
       savePrefs();
+      if (showEma20) syncEmaData();
     });
 
     ema50Btn.addEventListener('click', () => {
       showEma50 = !showEma50;
       ema50Series.applyOptions({ visible: showEma50 });
-      if (showEma50) syncEmaData();
       syncEmaButtonsUI();
       savePrefs();
+      if (showEma50) syncEmaData();
     });
 
     hlineBtn.addEventListener('click', () => {
+      if (activeTool === 'alert') closeAlertPanel();
       activeTool = activeTool === 'hline' ? null : 'hline';
       rulerHover = null;
       renderRulerOverlay();
       resetToolButtons();
       toolHint.textContent = activeTool === 'hline' ? L.hintHline : '';
+    });
+
+    function getAlertStep(price) {
+      if (!Number.isFinite(price) || price <= 0) return 0.01;
+      if (price >= 10000) return 50;
+      if (price >= 1000) return 10;
+      if (price >= 100) return 1;
+      if (price >= 10) return 0.1;
+      if (price >= 1) return 0.01;
+      if (price >= 0.1) return 0.001;
+      return Math.pow(10, Math.floor(Math.log10(price)) - 2);
+    }
+
+    function formatDraftInput(p) {
+      if (p >= 100) return p.toFixed(2);
+      if (p >= 1) return p.toFixed(3);
+      if (p >= 0.01) return p.toFixed(4);
+      return p.toFixed(8).replace(/0+$/, '').replace(/\.$/, '');
+    }
+
+    function removeAlertDraftLine() {
+      if (alertDraftLine) {
+        try { candleSeries.removePriceLine(alertDraftLine.c); } catch (e) {}
+        try { lineSeries.removePriceLine(alertDraftLine.l); } catch (e) {}
+        alertDraftLine = null;
+      }
+    }
+
+    function updateAlertDraftPct() {
+      if (!Number.isFinite(alertDraftPrice) || !allCandles.length) {
+        alertPanelPct.textContent = '—';
+        alertPanelPct.className = 'text-[11px] font-semibold text-slate-400';
+        return;
+      }
+      const cur = allCandles[allCandles.length - 1].close;
+      const pct = cur > 0 ? ((alertDraftPrice - cur) / cur) * 100 : 0;
+      const sign = pct > 0 ? '+' : '';
+      alertPanelPct.textContent = `${sign}${pct.toFixed(2)}%`;
+      alertPanelPct.className = `text-[11px] font-semibold ${pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+    }
+
+    function setAlertDraftPrice(price, updateInput = true) {
+      if (!Number.isFinite(price) || price <= 0) return;
+      alertDraftPrice = price;
+      if (updateInput) alertPriceInput.value = formatDraftInput(price);
+      if (alertDraftLine) {
+        alertDraftLine.c.applyOptions({ price });
+        alertDraftLine.l.applyOptions({ price });
+      } else {
+        const opts = {
+          price,
+          color: '#fbbf24',
+          lineWidth: 2,
+          lineStyle: LightweightCharts.LineStyle.Dashed,
+          axisLabelVisible: true,
+          title: L.alertLabel,
+        };
+        alertDraftLine = {
+          c: candleSeries.createPriceLine(opts),
+          l: lineSeries.createPriceLine(opts),
+        };
+      }
+      updateAlertDraftPct();
+    }
+
+    function closeAlertPanel() {
+      alertPanel.classList.add('hidden');
+      removeAlertDraftLine();
+      alertDraftPrice = null;
+      if (activeTool === 'alert') {
+        activeTool = null;
+        resetToolButtons();
+      }
+    }
+
+    alertBtn.addEventListener('click', () => {
+      if (activeTool === 'alert') {
+        closeAlertPanel();
+        toolHint.textContent = '';
+        return;
+      }
+      activeTool = 'alert';
+      rulerHover = null;
+      renderRulerOverlay();
+      resetToolButtons();
+      toolHint.textContent = L.hintAlert;
+      const basePrice = allCandles.length ? allCandles[allCandles.length - 1].close : null;
+      if (basePrice) setAlertDraftPrice(basePrice);
+      alertPanel.classList.remove('hidden');
+    });
+
+    alertPriceInput.addEventListener('input', () => {
+      const val = parseFloat(alertPriceInput.value.replace(',', '.'));
+      if (Number.isFinite(val) && val > 0) setAlertDraftPrice(val, false);
+    });
+
+    alertMinusBtn.addEventListener('click', () => {
+      const cur = Number.isFinite(alertDraftPrice) ? alertDraftPrice : (allCandles.length ? allCandles[allCandles.length - 1].close : 0);
+      const next = Math.max(1e-10, cur - getAlertStep(cur));
+      setAlertDraftPrice(next);
+    });
+
+    alertPlusBtn.addEventListener('click', () => {
+      const cur = Number.isFinite(alertDraftPrice) ? alertDraftPrice : (allCandles.length ? allCandles[allCandles.length - 1].close : 0);
+      const next = cur + getAlertStep(cur);
+      setAlertDraftPrice(next);
+    });
+
+    alertCancelBtn.addEventListener('click', () => {
+      closeAlertPanel();
+      toolHint.textContent = '';
+    });
+
+    alertSaveBtn.addEventListener('click', () => {
+      const price = parseFloat((alertPriceInput.value || '').replace(',', '.'));
+      if (!Number.isFinite(price) || price <= 0) return;
+      closeAlertPanel();
+      toolHint.textContent = L.alertSending.replace('{p}', fmtPrice(price));
+      const initData = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) || '';
+      fetch(API_ADD_LEVEL_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ initData, symbol, price }),
+      })
+        .then(r => r.json().catch(() => ({ ok: false })))
+        .then(res => {
+          if (res && res.ok) {
+            addPriceLineBoth({
+              price,
+              color: '#f59e0b',
+              lineWidth: 1,
+              lineStyle: LightweightCharts.LineStyle.Dashed,
+              axisLabelVisible: true,
+              title: L.alertLabel,
+            }, null);
+            toolHint.textContent = L.alertSaved.replace('{p}', fmtPrice(price));
+          } else {
+            toolHint.textContent = (res && res.error) ? `❌ ${res.error}` : L.alertError;
+          }
+        })
+        .catch(() => {
+          toolHint.textContent = L.alertError;
+        });
     });
 
     rulerBtn.addEventListener('click', () => {
