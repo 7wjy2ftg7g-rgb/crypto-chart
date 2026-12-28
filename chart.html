@@ -83,6 +83,20 @@
         →
       </button>
 
+      <!-- Плавающий чип удаления выбранного алерта -->
+      <div id="alertDeleteChip" class="hidden absolute left-3 z-30 flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#0b1220]/95 backdrop-blur-md border border-amber-400/60 shadow-2xl">
+        <span id="alertDeletePrice" class="text-xs font-bold text-amber-300 tabular-nums">—</span>
+        <button id="alertDeleteBtn" title="Удалить алерт" class="px-2 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/50 text-rose-300 text-xs font-semibold active:scale-95 flex items-center gap-1">
+          <span>🗑</span>
+        </button>
+      </div>
+
+      <!-- Плавающая плашка-ползунок для перетаскивания нового алерта -->
+      <div id="alertDragHandle" class="hidden absolute left-3 z-[25] flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500 text-[#0b1220] text-xs font-bold shadow-xl border border-amber-300/90 cursor-ns-resize touch-none select-none -translate-y-1/2">
+        <span class="text-sm leading-none">↕</span>
+        <span id="alertDragPrice" class="tabular-nums">—</span>
+      </div>
+
       <!-- SVG-оверлей для линейки Δ% -->
       <svg id="rulerOverlay" class="absolute inset-0 w-full h-full pointer-events-none z-10"></svg>
 
@@ -191,6 +205,10 @@
         alertSaved: '✅ Алерт сохранён: {p}',
         alertError: '❌ Не удалось сохранить алерт',
         alertInvalid: 'Введи корректную цену больше 0',
+        alertDeleting: 'Удаляю алерт {p}...',
+        alertDeleted: '🗑 Алерт удалён: {p}',
+        alertDeleteError: '❌ Не удалось удалить алерт',
+        alertDeleteTitle: 'Удалить алерт',
         hintRuler1: 'Нажми на первую точку для линейки Δ%',
         hintRuler2: 'Нажми на вторую точку для замера Δ%',
         hintFib1: 'Нажми на первую точку (минимум или максимум) для Фибо',
@@ -222,6 +240,10 @@
         alertSaved: '✅ Alert saved: {p}',
         alertError: '❌ Failed to save alert',
         alertInvalid: 'Enter a valid price greater than 0',
+        alertDeleting: 'Deleting alert {p}...',
+        alertDeleted: '🗑 Alert deleted: {p}',
+        alertDeleteError: '❌ Failed to delete alert',
+        alertDeleteTitle: 'Delete alert',
         hintRuler1: 'Tap the first point for Δ% ruler',
         hintRuler2: 'Tap the second point to measure Δ%',
         hintFib1: 'Tap the first point (low or high) for Fib',
@@ -253,6 +275,10 @@
         alertSaved: '✅ ალერტი შენახულია: {p}',
         alertError: '❌ ალერტი ვერ შეინახა',
         alertInvalid: 'შეიყვანე სწორი ფასი 0-ზე მეტი',
+        alertDeleting: 'ალერტი იშლება {p}...',
+        alertDeleted: '🗑 ალერტი წაიშალა: {p}',
+        alertDeleteError: '❌ ალერტი ვერ წაიშალა',
+        alertDeleteTitle: 'ალერტის წაშლა',
         hintRuler1: 'დააჭირე პირველ წერტილს Δ% სახაზავისთვის',
         hintRuler2: 'დააჭირე მეორე წერტილს Δ%-ის გასაზომად',
         hintFib1: 'დააჭირე პირველ წერტილს (მინ. ან მაქს.) ფიბოსთვის',
@@ -301,7 +327,16 @@
     const alertPlusBtn = document.getElementById('alertPlusBtn');
     const alertCancelBtn = document.getElementById('alertCancelBtn');
     const alertSaveBtn = document.getElementById('alertSaveBtn');
-    const API_ADD_LEVEL_URL = 'https://worker-production-6b25e243.up.railway.app/api/add_level';
+    const alertDeleteChip = document.getElementById('alertDeleteChip');
+    const alertDeletePrice = document.getElementById('alertDeletePrice');
+    const alertDeleteBtn = document.getElementById('alertDeleteBtn');
+    const alertDragHandle = document.getElementById('alertDragHandle');
+    const alertDragPrice = document.getElementById('alertDragPrice');
+
+    const API_BASE = (params.get('api') || 'https://worker-production-6b25e243.up.railway.app').trim().replace(/\/+$/, '');
+    const API_ADD_LEVEL_URL = `${API_BASE}/api/add_level`;
+    const API_DELETE_LEVEL_URL = `${API_BASE}/api/delete_level`;
+
     const pinchOverlay = document.getElementById('pinchOverlay');
     const pinchLine1 = document.getElementById('pinchLine1');
     const pinchDot1 = document.getElementById('pinchDot1');
@@ -322,6 +357,7 @@
     alertPanelTitle.textContent = L.alertPanelTitle;
     alertCancelBtn.textContent = L.alertCancel;
     alertSaveBtn.textContent = L.alertSave;
+    alertDeleteBtn.title = L.alertDeleteTitle;
     fibBtn.textContent = L.fib;
     document.querySelectorAll('.tf-btn').forEach(b => {
       if (L.tf[b.dataset.tf]) b.textContent = L.tf[b.dataset.tf];
@@ -345,8 +381,17 @@
     let fibLines = []; // [{ c, l }]
     let hLines = [];   // [{ c, l }]
     let hLinePrices = [];
+
+    // Все существующие и вновь сохранённые линии алертов: [{ price, c, l }]
+    let alertLevelLines = [];
+    let selectedAlertItem = null;
+
     let alertDraftLine = null; // { c, l }
     let alertDraftPrice = null;
+    let isDraggingAlert = false;
+    let justDraggedAlert = false;
+    let alertLineCandidate = null; // { startY }
+
     let rulerPoints = null; // { p1, p2 }
     let rulerHover = null;
     let draggingHandle = null;
@@ -373,7 +418,7 @@
       return Boolean(
         e.target &&
         typeof e.target.closest === 'function' &&
-        e.target.closest('#alertPanel, #loading, #jumpRightBtn')
+        e.target.closest('#alertPanel, #alertDeleteChip, #alertDragHandle, #loading, #jumpRightBtn')
       );
     }
 
@@ -568,7 +613,7 @@
     }
 
     function syncChartInteraction() {
-      const locked = Boolean(draggingHandle || isPriceAxisDragging || isPinching);
+      const locked = Boolean(draggingHandle || isPriceAxisDragging || isPinching || isDraggingAlert);
       if (locked) {
         chart.applyOptions({ handleScroll: false, handleScale: false });
       } else {
@@ -583,21 +628,117 @@
       const c = candleSeries.createPriceLine(options);
       const l = lineSeries.createPriceLine(options);
       if (targetArr) targetArr.push({ c, l });
+      return { c, l };
+    }
+
+    function addAlertLevelLine(price) {
+      const pair = addPriceLineBoth({
+        price,
+        color: '#f59e0b',
+        lineWidth: 1,
+        lineStyle: LightweightCharts.LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: L.alertLabel,
+      }, null);
+      const item = { price, c: pair.c, l: pair.l };
+      alertLevelLines.push(item);
+      return item;
     }
 
     function applyAlertLevels() {
-      rawLevels.forEach(lvl => {
-        addPriceLineBoth({
-          price: lvl,
-          color: '#f59e0b',
-          lineWidth: 1,
-          lineStyle: LightweightCharts.LineStyle.Dashed,
-          axisLabelVisible: true,
-          title: L.alertLabel,
-        }, null);
-      });
+      rawLevels.forEach(lvl => addAlertLevelLine(lvl));
     }
     applyAlertLevels();
+
+    function hideAlertDeleteChip() {
+      if (selectedAlertItem) {
+        try {
+          selectedAlertItem.c.applyOptions({ color: '#f59e0b', lineWidth: 1 });
+          selectedAlertItem.l.applyOptions({ color: '#f59e0b', lineWidth: 1 });
+        } catch (e) {}
+      }
+      selectedAlertItem = null;
+      alertDeleteChip.classList.add('hidden');
+    }
+
+    function positionAlertDeleteChip() {
+      if (!selectedAlertItem) return;
+      const y = getActiveSeries().priceToCoordinate(selectedAlertItem.price);
+      const h = container.clientHeight;
+      if (y === null || !Number.isFinite(y) || y < 0 || y > h) {
+        alertDeleteChip.classList.add('hidden');
+        return;
+      }
+      alertDeleteChip.classList.remove('hidden');
+      const chipH = alertDeleteChip.offsetHeight || 34;
+      const top = y > chipH + 12 ? y - chipH - 8 : Math.min(h - chipH - 8, y + 10);
+      alertDeleteChip.style.top = `${Math.max(8, Math.round(top))}px`;
+    }
+
+    function showAlertDeleteChip(item) {
+      if (selectedAlertItem && selectedAlertItem !== item) {
+        hideAlertDeleteChip();
+      }
+      selectedAlertItem = item;
+      try {
+        item.c.applyOptions({ color: '#fbbf24', lineWidth: 2 });
+        item.l.applyOptions({ color: '#fbbf24', lineWidth: 2 });
+      } catch (e) {}
+      alertDeletePrice.textContent = fmtPrice(item.price);
+      alertDeleteBtn.disabled = false;
+      positionAlertDeleteChip();
+    }
+
+    function removeAlertLevelFromChart(item) {
+      try { candleSeries.removePriceLine(item.c); } catch (e) {}
+      try { lineSeries.removePriceLine(item.l); } catch (e) {}
+      alertLevelLines = alertLevelLines.filter(x => x !== item);
+      if (selectedAlertItem === item) {
+        selectedAlertItem = null;
+        alertDeleteChip.classList.add('hidden');
+      }
+    }
+
+    alertDeleteBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!selectedAlertItem || alertDeleteBtn.disabled) return;
+      const item = selectedAlertItem;
+      const price = item.price;
+      alertDeleteBtn.disabled = true;
+      toolHint.textContent = L.alertDeleting.replace('{p}', fmtPrice(price));
+
+      const initData = (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) || '';
+      let controller = null;
+      let timer = null;
+      try {
+        controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        if (controller) timer = setTimeout(() => controller.abort(), 10000);
+      } catch (err) {}
+
+      fetch(API_DELETE_LEVEL_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ initData, symbol, price }),
+        signal: controller ? controller.signal : undefined,
+      })
+        .then(r => r.json().catch(() => ({ ok: false })))
+        .then(res => {
+          if (res && res.ok) {
+            removeAlertLevelFromChart(item);
+            toolHint.textContent = L.alertDeleted.replace('{p}', fmtPrice(price));
+          } else {
+            alertDeleteBtn.disabled = false;
+            toolHint.textContent = (res && res.error) ? `❌ ${res.error}` : L.alertDeleteError;
+          }
+        })
+        .catch(() => {
+          alertDeleteBtn.disabled = false;
+          toolHint.textContent = L.alertDeleteError;
+        })
+        .finally(() => {
+          if (timer) clearTimeout(timer);
+        });
+    });
 
     function calcEMA(candles, period) {
       const res = [];
@@ -875,6 +1016,8 @@
         justDraggedPriceAxis = true;
         setTimeout(() => { justDraggedPriceAxis = false; }, 120);
         renderRulerOverlay();
+        positionAlertDeleteChip();
+        positionAlertDragHandle();
         if (e.cancelable) e.preventDefault();
         return;
       }
@@ -897,6 +1040,8 @@
         scaleMargins: { top: currentPriceMargin, bottom: currentPriceMargin },
       });
       renderRulerOverlay();
+      positionAlertDeleteChip();
+      positionAlertDragHandle();
     }, { passive: false });
 
     function endPriceAxisDrag() {
@@ -1061,8 +1206,32 @@
     });
 
     chart.subscribeClick((param) => {
-      if (isPriceAxisDragging || justDraggedPriceAxis || justDraggedRuler || isPinching) return;
+      if (isPriceAxisDragging || justDraggedPriceAxis || justDraggedRuler || justDraggedAlert || isDraggingAlert || isPinching) return;
       if (!param || !param.point) return;
+
+      // Тап по существующему уровню алерта при activeTool === null
+      if (activeTool === null) {
+        const series = getActiveSeries();
+        const clickY = param.point.y;
+        let closest = null;
+        let minDist = 14;
+        for (const item of alertLevelLines) {
+          const lineY = series.priceToCoordinate(item.price);
+          if (lineY === null || !Number.isFinite(lineY)) continue;
+          const dist = Math.abs(clickY - lineY);
+          if (dist <= minDist) {
+            minDist = dist;
+            closest = item;
+          }
+        }
+        if (closest) {
+          showAlertDeleteChip(closest);
+        } else {
+          hideAlertDeleteChip();
+        }
+        return;
+      }
+
       if (activeTool === 'ruler' && !param.time) return;
       const price = getActiveSeries().coordinateToPrice(param.point.y);
       if (price === null || !Number.isFinite(price) || price <= 0) return;
@@ -1156,6 +1325,8 @@
 
     chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
       renderRulerOverlay();
+      positionAlertDeleteChip();
+      positionAlertDragHandle();
       if (!range || !allCandles.length) return;
       const distFromRight = (allCandles.length - 1) - range.to;
       jumpRightBtn.classList.toggle('hidden', distFromRight < 15);
@@ -1268,6 +1439,7 @@
             updateAlertDraftPct();
           }
           if (rulerPoints) renderRulerOverlay();
+          if (selectedAlertItem) positionAlertDeleteChip();
         };
         socket.onclose = () => {
           if (myToken !== loadToken || currentTf !== tf) return;
@@ -1323,6 +1495,7 @@
       hoveredCandle = null;
       isLoadingMore = false;
       noMoreHistory = false;
+      hideAlertDeleteChip();
       if (tfChanged) {
         rulerPoints = null;
         rulerHover = null;
@@ -1384,6 +1557,8 @@
       savePrefs();
       updateHeader(hoveredCandle);
       renderRulerOverlay();
+      positionAlertDeleteChip();
+      positionAlertDragHandle();
     });
 
     modeLineBtn.addEventListener('click', () => {
@@ -1395,6 +1570,8 @@
       savePrefs();
       updateHeader(hoveredCandle);
       renderRulerOverlay();
+      positionAlertDeleteChip();
+      positionAlertDragHandle();
     });
 
     ema20Btn.addEventListener('click', () => {
@@ -1414,6 +1591,7 @@
     });
 
     hlineBtn.addEventListener('click', () => {
+      hideAlertDeleteChip();
       if (activeTool === 'alert') closeAlertPanel();
       activeTool = activeTool === 'hline' ? null : 'hline';
       rulerHover = null;
@@ -1449,7 +1627,98 @@
         try { lineSeries.removePriceLine(alertDraftLine.l); } catch (e) {}
         alertDraftLine = null;
       }
+      alertDragHandle.classList.add('hidden');
     }
+
+    function positionAlertDragHandle() {
+      if (!alertDraftLine || !Number.isFinite(alertDraftPrice) || activeTool !== 'alert') {
+        alertDragHandle.classList.add('hidden');
+        return;
+      }
+      const y = getActiveSeries().priceToCoordinate(alertDraftPrice);
+      const h = container.clientHeight;
+      if (y === null || !Number.isFinite(y) || y < 0 || y > h) {
+        alertDragHandle.classList.add('hidden');
+        return;
+      }
+      alertDragPrice.textContent = fmtPrice(alertDraftPrice);
+      alertDragHandle.style.top = `${Math.max(14, Math.min(h - 14, y))}px`;
+      alertDragHandle.classList.remove('hidden');
+    }
+
+    function startAlertDrag(e) {
+      if (activeTool !== 'alert' || !alertDraftLine || !Number.isFinite(alertDraftPrice)) return;
+      if (e.touches && e.touches.length > 1) return;
+      if (e.cancelable) e.preventDefault();
+      alertLineCandidate = null;
+      isDraggingAlert = true;
+      syncChartInteraction();
+      try {
+        if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.HapticFeedback) {
+          window.Telegram.WebApp.HapticFeedback.selectionChanged();
+        }
+      } catch (err) {}
+    }
+
+    function moveAlertDrag(e) {
+      if (activeTool !== 'alert' || !alertDraftLine || !Number.isFinite(alertDraftPrice)) return;
+      if (e.touches && e.touches.length > 1) {
+        endAlertDrag();
+        return;
+      }
+      if (!isDraggingAlert && alertLineCandidate) {
+        const { y } = getPointerCoords(e);
+        if (Math.abs(y - alertLineCandidate.startY) <= 6) return;
+        alertLineCandidate = null;
+        isDraggingAlert = true;
+        syncChartInteraction();
+        try {
+          if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.HapticFeedback) {
+            window.Telegram.WebApp.HapticFeedback.selectionChanged();
+          }
+        } catch (err) {}
+      }
+      if (!isDraggingAlert) return;
+      if (e.cancelable) e.preventDefault();
+      const { y } = getPointerCoords(e);
+      const price = getActiveSeries().coordinateToPrice(y);
+      if (price === null || !Number.isFinite(price) || price <= 0) return;
+      justDraggedAlert = true;
+      setAlertDraftPrice(price, true);
+    }
+
+    function endAlertDrag() {
+      alertLineCandidate = null;
+      if (!isDraggingAlert) return;
+      isDraggingAlert = false;
+      syncChartInteraction();
+      if (justDraggedAlert) {
+        setTimeout(() => { justDraggedAlert = false; }, 120);
+      }
+    }
+
+    alertDragHandle.addEventListener('pointerdown', startAlertDrag);
+    alertDragHandle.addEventListener('touchstart', startAlertDrag, { passive: false });
+
+    // Не вызываем preventDefault() на обычных тапах по графику, чтобы chart.subscribeClick всегда срабатывал.
+    function maybeStartAlertLineDrag(e) {
+      if (activeTool !== 'alert' || !alertDraftLine || !Number.isFinite(alertDraftPrice)) return;
+      if (isOverlayTarget(e) || isPriceAxisDragging || isPinching || draggingHandle) return;
+      if (e.touches && e.touches.length > 1) return;
+      const { y } = getPointerCoords(e);
+      const lineY = getActiveSeries().priceToCoordinate(alertDraftPrice);
+      if (lineY !== null && Number.isFinite(lineY) && Math.abs(y - lineY) <= 18) {
+        alertLineCandidate = { startY: y };
+      }
+    }
+    container.addEventListener('pointerdown', maybeStartAlertLineDrag);
+    container.addEventListener('touchstart', maybeStartAlertLineDrag, { passive: true });
+
+    window.addEventListener('pointermove', moveAlertDrag, { passive: false });
+    window.addEventListener('touchmove', moveAlertDrag, { passive: false });
+    window.addEventListener('pointerup', endAlertDrag);
+    window.addEventListener('touchend', endAlertDrag);
+    window.addEventListener('touchcancel', endAlertDrag);
 
     function updateAlertDraftPct() {
       if (!Number.isFinite(alertDraftPrice) || !allCandles.length) {
@@ -1486,9 +1755,15 @@
         };
       }
       updateAlertDraftPct();
+      positionAlertDragHandle();
     }
 
     function closeAlertPanel() {
+      alertLineCandidate = null;
+      if (isDraggingAlert) {
+        isDraggingAlert = false;
+        syncChartInteraction();
+      }
       alertPanel.classList.add('hidden');
       removeAlertDraftLine();
       alertDraftPrice = null;
@@ -1500,6 +1775,7 @@
     }
 
     alertBtn.addEventListener('click', () => {
+      hideAlertDeleteChip();
       if (activeTool === 'alert') {
         closeAlertPanel();
         toolHint.textContent = '';
@@ -1572,14 +1848,7 @@
         .then(r => r.json().catch(() => ({ ok: false })))
         .then(res => {
           if (res && res.ok) {
-            addPriceLineBoth({
-              price,
-              color: '#f59e0b',
-              lineWidth: 1,
-              lineStyle: LightweightCharts.LineStyle.Dashed,
-              axisLabelVisible: true,
-              title: L.alertLabel,
-            }, null);
+            addAlertLevelLine(price);
             toolHint.textContent = L.alertSaved.replace('{p}', fmtPrice(price));
           } else {
             toolHint.textContent = (res && res.error) ? `❌ ${res.error}` : L.alertError;
@@ -1594,6 +1863,7 @@
     });
 
     rulerBtn.addEventListener('click', () => {
+      hideAlertDeleteChip();
       if (activeTool === 'alert') closeAlertPanel();
       activeTool = activeTool === 'ruler' ? null : 'ruler';
       rulerHover = null;
@@ -1609,6 +1879,7 @@
     });
 
     fibBtn.addEventListener('click', () => {
+      hideAlertDeleteChip();
       if (activeTool === 'alert') closeAlertPanel();
       activeTool = activeTool === 'fib' ? null : 'fib';
       fibStart = null;
@@ -1619,6 +1890,7 @@
     });
 
     clearToolsBtn.addEventListener('click', () => {
+      hideAlertDeleteChip();
       closeAlertPanel();
       clearFib();
       clearHLines();
@@ -1634,6 +1906,8 @@
       if (container.clientWidth > 0 && container.clientHeight > 0) {
         chart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
         renderRulerOverlay();
+        positionAlertDeleteChip();
+        positionAlertDragHandle();
       }
     }
 
